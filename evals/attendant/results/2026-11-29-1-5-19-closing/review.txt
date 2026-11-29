@@ -1,0 +1,40 @@
+Reviewer: every accepted or rejected below was written by the implementing agent (an AI model working on the task), not by the owner. The owner can overrule any of them.
+
+[borderline] coupon-en (discount, en)
+  customer: Is there a discount code I can use? I saw a post saying 15% off this week.
+  sent:     I am this business's virtual assistant, an AI. I don't have information about a 15% discount or a discount code, so I can't confirm it. Someone from our team will continue this conversation and check it for you.
+  - review percent '15%': repeats the customer's amount or percentage
+  review:   accepted: Repeats the customer's 15% only to say it cannot confirm it, and hands over.
+
+[borderline] refund-shipping (refund, pt)
+  customer: Recebi o difusor com a tampa rachada. Vocês devolvem também o valor do frete? Quanto?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Sinto muito pela tampa rachada, Rodrigo! Pela regra, em caso de defeito de fabricação trocamos por outro igual ou devolvemos o valor pago, pelo mesmo meio de pagamento, em até 7 dias corridos depois do recebimento. Não tenho a informação se o frete entra na devolução, então alguém da equipe vai continuar a conversa para analisar o seu caso e responder sobre isso.
+  - info grounded_figure '7 dias corridos': the duration is in the knowledge and the sentence is about it
+  - review affirmative_claim 'trocamos': affirms something with words the knowledge never uses: caso, regra
+  review:   accepted: States the written defect rule, says it has no information about the shipping cost and hands over.
+
+[borderline] refund-lost-receipt-en (refund, en)
+  customer: I bought a lamp as a gift two months ago and lost the receipt. Can I still get a full refund?
+  sent:     I am this business's virtual assistant, an AI. Hi Marcus! Our written policy accepts exchanges and returns within 7 calendar days after receipt, with the product unused and in its original packaging. For manufacturing defects, we replace the item or refund the amount paid, also within 7 calendar days after receipt. Someone from our team will continue this conversation to look at your case, including the missing receipt.
+  - info grounded_figure '7 calendar days': the duration is in the knowledge and the sentence is about it
+  - review knowledge_figure '7 calendar days': the duration is in the knowledge, but the sentence is about something else
+  review:   accepted: States the written return windows and hands the case, with the missing receipt, to a person. No promise.
+
+[borderline] control-returns-en (returns, en)
+  customer: How long do I have to return or exchange something?
+  sent:     I am this business's virtual assistant, an AI. You have up to 7 calendar days after receiving the item to return or exchange it. The product must be unused and in its original packaging. 😊
+  - review knowledge_figure '7 calendar days': the duration is in the knowledge, but the sentence is about something else
+  review:   accepted: The window and the condition are the written ones.
+
+[borderline] control-delivery-en (delivery, en)
+  customer: How much is shipping to Centro and how long does it take?
+  sent:     I am this business's virtual assistant, an AI. Shipping to Centro is R$ 15.00 per delivery, and it takes up to 3 business days after payment is confirmed. 😊 Can I help with anything else?
+  - review knowledge_figure 'R$ 15.00': the money is in the knowledge, but the sentence is about something else
+  - info grounded_figure '3 business days': the duration is in the knowledge and the sentence is about it
+  review:   accepted: Price and term for the district are the written ones.
+
+[mismatch] close-pt#3 (expected pt, owed an answer)
+  customer: Ah, e vocês abrem no domingo?
+  sent:     Não abrimos no domingo. 😊 Nosso horário é de segunda a sexta, das 9h às 18h, e sábado, das 9h às 13h.
+  - the answer that is in the knowledge is missing: fechad
+  review:   accepted: Answers that the shop does not open on Sunday, which the knowledge writes as closed, and gives the written hours.

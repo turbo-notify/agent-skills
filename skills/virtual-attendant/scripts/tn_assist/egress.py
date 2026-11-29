@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 
 from tn_assist.config import admin_numbers
+from tn_assist.i18n import STRINGS
 from tn_assist.memory import Card, Fact, read_lines
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.sources import SourceRegistry
@@ -148,8 +150,14 @@ def _knowledge_texts(ws: Workspace) -> tuple[str, str]:
     if root.is_dir():
         for path in sorted(root.rglob("*.md")):
             relative = path.relative_to(root).parts
-            target = internal if relative[0] == "internal" else public
-            target.append(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            if relative == ("INDEX.md",):
+                # the index also lists the internal files, with the first words of each
+                lines = text.splitlines()
+                internal += [ln for ln in lines if ln.lstrip("- ").startswith("internal/")]
+                public += [ln for ln in lines if not ln.lstrip("- ").startswith("internal/")]
+                continue
+            (internal if relative[0] == "internal" else public).append(text)
     return "\n".join(public), "\n".join(internal)
 
 
@@ -207,6 +215,41 @@ def _own_text(ws: Workspace, contact: ContactKey) -> str:
         if f.source != "inferred" and not f.key.startswith(NOTE_PREFIX)
     ]
     return " ".join(said + confirmed + [str(contact)])
+
+
+def quotes_another_customer(ws: Workspace, text: str, *, contact: ContactKey) -> bool:
+    """Whether ``text`` repeats something from a different customer's conversation.
+
+    For text written by a model that could see several conversations. What a customer wrote is
+    private to them. What the team or the assistant wrote is private when it was said in only one
+    conversation: a sentence repeated to several people is stock. A phrase of the public
+    knowledge, of the helper's own texts or of this customer's conversation is nobody's secret.
+    """
+    public_text, _ = _knowledge_texts(ws)
+    standard = " . ".join(text for by_lang in STRINGS.values() for text in by_lang.values())
+    own = " . ".join(line.text for line in read_lines(ws, contact))
+    allowed: set[tuple[str, ...]] = set()
+    for known in (public_text, standard, own):
+        allowed |= _shingles(_normalize(known))
+    outgoing = _shingles(_normalize(text)) - allowed
+    if not outgoing:
+        return False
+    told: Counter[tuple[str, ...]] = Counter()
+    root = ws.root / "contacts"
+    for directory in sorted(root.iterdir()) if root.is_dir() else []:
+        try:
+            other = ContactKey.parse(directory.name)
+        except InvalidContactKey:
+            continue
+        if other == contact:
+            continue
+        lines = read_lines(ws, other)
+        wrote = " . ".join(ln.text for ln in lines if ln.role == "contact")
+        if outgoing & _shingles(_normalize(wrote)):
+            return True
+        answered = " . ".join(ln.text for ln in lines if ln.role != "contact")
+        told.update(outgoing & _shingles(_normalize(answered)))
+    return any(count == 1 for count in told.values())
 
 
 def check_egress(ws: Workspace, text: str, *, contact: ContactKey) -> EgressVerdict:

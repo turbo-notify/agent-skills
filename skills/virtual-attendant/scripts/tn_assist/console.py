@@ -28,8 +28,8 @@ from tn_assist.apply import (
     OptedOut,
     Reply,
     drop_drafts_for,
+    last_customer_message,
     list_drafts,
-    open_escalations,
     pop_draft,
     resume_contact,
 )
@@ -47,6 +47,7 @@ from tn_assist.i18n import t
 from tn_assist.memory import AUTO_RESUME_MIN_MINUTES, Card, Fact, Policy, append_line, read_lines
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.queue import drop_outbox_for, pending_count
+from tn_assist.room import room_lines
 from tn_assist.sanitize import clean_fact_value
 from tn_assist.sources import (
     NeedsConfirmation,
@@ -64,6 +65,8 @@ from tn_assist.state import (
 )
 from tn_assist.store import append_jsonl, read_json, write_json_atomic
 from tn_assist.timeutil import parse_iso, utc_iso
+from tn_assist.waiting import contact_keys, queue_entries, team_numbers, unanswered, why
+from tn_assist.waiting import display_name as _name
 
 Role = Literal["admin", "attendant"]
 _DISPLAY = {
@@ -91,6 +94,17 @@ _DISPLAY = {
     "lang": ("idioma", "lang"),
 }
 _HELP_ORDER = list(_DISPLAY)
+_LIST_SPLIT = re.compile(r"[,;]|(?<!\S)(?:e|and)(?!\S)", re.IGNORECASE)
+_TARGET = re.compile(r"\+?[0-9().-]+")
+_EVERYONE = {"todos", "tudo", "all"}
+_LIST_LIMIT = 15
+_LANGUAGE_WORDS = {
+    "pt-br": "pt",
+    "portugues": "pt",
+    "portuguese": "pt",
+    "ingles": "en",
+    "english": "en",
+}
 _REMOVE_WORDS = {"remove", "remover", "rm", "delete", "apagar"}
 _CLASS_WORDS = {
     "publica": SourceClass.PUBLIC,
@@ -122,25 +136,23 @@ def _fold(text: str) -> str:
     return "".join(ch for ch in base if not unicodedata.combining(ch))
 
 
-def _contacts(ws: Workspace) -> list[ContactKey]:
-    root = ws.root / "contacts"
-    keys = []
-    if root.is_dir():
-        for directory in sorted(root.iterdir()):
-            try:
-                keys.append(ContactKey.parse(directory.name))
-            except InvalidContactKey:
-                continue
-    return keys
-
-
-def _name(ws: Workspace, key: ContactKey) -> str:
-    fact = Card.load(ws, key).get("name")
-    return fact.value if fact else str(key)
+def _clean_pasted(text: str) -> str:
+    """A number pasted from WhatsApp carries direction marks and dashes of other kinds."""
+    out = []
+    for ch in text:
+        category = unicodedata.category(ch)
+        if category == "Cf":
+            continue
+        if category == "Pd" or ch == "\u2212":
+            ch = "-"
+        elif category == "Zs":
+            ch = " "
+        out.append(ch)
+    return "".join(out).strip()
 
 
 def _find(ws: Workspace, query: str) -> list[ContactKey]:
-    query = query.strip()
+    query = _clean_pasted(query)
     try:
         key = ContactKey.parse(query)
         if (ws.root / "contacts" / str(key)).is_dir():
@@ -150,31 +162,14 @@ def _find(ws: Workspace, query: str) -> list[ContactKey]:
     folded = _fold(query)
     if len(folded) < 2:
         return []
-    return [k for k in _contacts(ws) if folded in _fold(_name(ws, k)) or folded in str(k)]
+    return [
+        k
+        for k in contact_keys(ws)
+        if folded in _fold(_clean_pasted(_name(ws, k))) or folded in str(k)
+    ]
 
 
 # --- queue ------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class QueueEntry:
-    n: int
-    contact: str
-    reason: str
-
-
-def queue_entries(ws: Workspace) -> list[QueueEntry]:
-    escalated = open_escalations(ws)
-    seen = {row["contact"] for row in escalated}
-    paused = []
-    for key in _contacts(ws):
-        record = load_state(ws, key)
-        if str(key) not in seen and record.state in (ContactState.PAUSED, ContactState.HANDOFF):
-            paused.append((record.since or "", str(key), record.reason or record.state.value))
-    rows = [(r["contact"], r["reason"]) for r in escalated] + [
-        (c, why) for _, c, why in sorted(paused)
-    ]
-    return [QueueEntry(i + 1, contact, reason) for i, (contact, reason) in enumerate(rows)]
 
 
 def _snapshot_path(ws: Workspace) -> Path:
@@ -196,6 +191,49 @@ def _resolve(ws: Workspace, arg: str) -> tuple[ContactKey | None, str | None]:
     if not found:
         return None, "not_found"
     return None, "ambiguous:" + ", ".join(_name(ws, k) for k in found[:5])
+
+
+def _known(ws: Workspace, text: str) -> ContactKey | None:
+    """The customer whose whole number ``text`` is, however it is written."""
+    try:
+        key = ContactKey.parse(text)
+    except InvalidContactKey:
+        return None
+    return key if (ws.root / "contacts" / str(key)).is_dir() else None
+
+
+def _targets(ws: Workspace, tail: str) -> list[str]:
+    """What the person pointed at: one number however it was written, several positions or
+    numbers, or one name."""
+    cleaned = _clean_pasted(tail).rstrip(".")
+    if not cleaned:
+        return []
+    whole = _known(ws, cleaned)
+    if whole is not None:
+        return [str(whole)]
+    targets: list[str] = []
+    for part in _LIST_SPLIT.split(cleaned):
+        part = part.strip()
+        if not part:
+            continue
+        key = _known(ws, part)
+        words = part.split()
+        if key is not None:
+            targets.append(str(key))
+        elif all(_TARGET.fullmatch(word) for word in words):
+            targets += words
+        else:
+            return [cleaned]  # words that are not numbers: a name
+    return targets
+
+
+def _resolve_listed(ws: Workspace, target: str) -> tuple[ContactKey | None, str | None]:
+    """In a list a target is a queue position or a whole number, never a piece of one: the
+    pieces of a number typed with spaces must not point at other customers."""
+    if target.isdigit() and len(target) <= 3:
+        return _resolve(ws, target)
+    key = _known(ws, target)
+    return (key, None) if key is not None else (None, "not_found")
 
 
 def _problem(ws: Workspace, code: str) -> CommandResult:
@@ -223,7 +261,7 @@ def _help(ws: Workspace, role: Role) -> str:
     return "\n".join(lines)
 
 
-def _status(ws: Workspace, role: Role) -> str:
+def _status(ws: Workspace, role: Role, now: datetime) -> str:
     lang = _lang(ws)
     cursor = read_json(ws.path("cursor.json"), {})
     last = (cursor.get("last_tick_at") if isinstance(cursor, dict) else None) or t(
@@ -244,10 +282,11 @@ def _status(ws: Workspace, role: Role) -> str:
     )
     if Registry.load(ws).connected_is_admin():
         text += "\n" + t("status_connected_admin", lang)
-    return text
+    room = room_lines(ws, now)
+    return "\n".join([text, *room])
 
 
-def _queue(ws: Workspace) -> str:
+def _queue(ws: Workspace, role: Role) -> str:
     lang = _lang(ws)
     entries = queue_entries(ws)
     write_json_atomic(_snapshot_path(ws), {"entries": [e.contact for e in entries]})
@@ -259,16 +298,21 @@ def _queue(ws: Workspace) -> str:
         lines.append(t("queue_waiting", lang))
         for e in entries:
             key = ContactKey.parse(e.contact)
-            lines.append(
-                t(
-                    "queue_entry",
-                    lang,
-                    n=str(e.n),
-                    name=_name(ws, key),
-                    number=e.contact,
-                    reason=e.reason,
-                )
+            line = t(
+                "queue_entry",
+                lang,
+                n=str(e.n),
+                name=_name(ws, key),
+                number=e.contact,
+                reason=why(e, lang),
             )
+            count = unanswered(ws, key)
+            if count:
+                line += f" · {t('unanswered_count', lang, count=str(count))}"
+            lines.append(line)
+        lines.append(t("queue_hint", lang))
+        if role == "admin":
+            lines.append(t("queue_hint_all", lang))
     if drafts:
         lines.append(t("queue_drafts", lang))
         for d in drafts:
@@ -279,30 +323,126 @@ def _queue(ws: Workspace) -> str:
     return "\n".join(lines)
 
 
+def _listing(ws: Workspace, lines: list[str]) -> list[str]:
+    if len(lines) <= _LIST_LIMIT:
+        return lines
+    rest = str(len(lines) - _LIST_LIMIT)
+    return [*lines[:_LIST_LIMIT], t("list_more", _lang(ws), count=rest)]
+
+
+def _resumed_line(ws: Workspace, key: ContactKey) -> str:
+    lang = _lang(ws)
+    line = t("resumed_line", lang, name=_name(ws, key), number=str(key))
+    count = unanswered(ws, key)
+    return f"{line} · {t('unanswered_count', lang, count=str(count))}" if count else line
+
+
+def _after_resume(ws: Workspace, keys: list[ContactKey]) -> list[str]:
+    """What the person should expect now: when the assistant answers, and what was left behind."""
+    lang = _lang(ws)
+    paused = bool(load_config(ws).get("paused"))
+    lines = [t("resume_still_paused" if paused else "resume_all_next", lang)]
+    left = [key for key in keys if unanswered(ws, key)]
+    if left:
+        lines.append(t("unanswered_hint", lang, number=str(left[0])))
+    return lines
+
+
+def _resume_all(ws: Workspace, actor: str, now: datetime) -> CommandResult:
+    """Lift the global pause and give back everyone waiting for a person. A conversation a person
+    holds, a pause and an opt-out are left as they are, and the answer says so."""
+    lang = _lang(ws)
+    config = load_config(ws)
+    was_paused = bool(config.get("paused"))
+    if was_paused:
+        config["paused"] = False
+        save_config(ws, config)
+    back: list[ContactKey] = []
+    stays: list[str] = []
+
+    def stay(key: ContactKey, reason: str) -> None:
+        line = t("stays_line", lang, name=_name(ws, key), number=str(key), reason=reason)
+        stays.append(line)
+
+    for entry in queue_entries(ws):
+        key = ContactKey.parse(entry.contact)
+        if entry.state is ContactState.HANDOFF:
+            resume_contact(ws, key, by=actor, now=now)
+            back.append(key)
+        elif entry.state is ContactState.PAUSED:
+            stay(key, why(entry, lang))
+    team = team_numbers(ws)
+    for key in contact_keys(ws):
+        if str(key) not in team and load_state(ws, key).state is ContactState.DO_NOT_CONTACT:
+            stay(key, t("why_opted_out", lang))
+    lines = [t("resume_all_unpaused", lang)] if was_paused else []
+    if back:
+        lines.append(t("resume_all_back", lang))
+        lines += _listing(ws, [_resumed_line(ws, key) for key in back])
+        lines += _after_resume(ws, back)
+    else:
+        lines.append(t("resume_all_nobody", lang))
+    if stays:
+        lines += [t("resume_all_stays", lang), *_listing(ws, stays), t("resume_one_hint", lang)]
+    return CommandResult("\n".join(lines))
+
+
+def _resume_many(
+    ws: Workspace, keys: list[ContactKey], role: Role, actor: str, now: datetime
+) -> CommandResult:
+    lang = _lang(ws)
+    done: list[ContactKey] = []
+    refused: list[str] = []
+    for key in keys:
+        if load_state(ws, key).state is ContactState.DO_NOT_CONTACT:
+            # an opt-out is only undone one at a time, with its confirmation code
+            text = "resume_alone" if role == "admin" else "dnc_admin_only"
+            refused.append(t(text, lang, name=_name(ws, key), number=str(key)))
+            continue
+        resume_contact(ws, key, by=actor, now=now)
+        done.append(key)
+    lines: list[str] = []
+    if done:
+        lines.append(t("resume_all_back", lang))
+        lines += _listing(ws, [_resumed_line(ws, key) for key in done])
+        lines += _after_resume(ws, done)
+    return CommandResult("\n".join(lines + refused))
+
+
 def _resume(
     ws: Workspace, cmd: Command, role: Role, actor: str, now: datetime, confirmed: bool
 ) -> CommandResult:
     lang = _lang(ws)
-    arg = cmd.args[0] if cmd.args else ""
-    if _fold(arg) in ("todos", "tudo", "all"):
+    if cmd.args and _fold(cmd.args[0]).rstrip(".") in _EVERYONE:
         if role != "admin":
             return CommandResult(t("resume_all_admin_only", lang))
-        config = load_config(ws)
-        config["paused"] = False
-        save_config(ws, config)
-        return CommandResult(t("resume_all_done", lang))
-    if not arg:
+        if len(cmd.args) > 1:
+            # "everyone except 2" must never resume number 2
+            return CommandResult(t("resume_all_extra", lang))
+        return _resume_all(ws, actor, now)
+    targets = _targets(ws, cmd.tail)
+    keys: list[ContactKey] = []
+    if not targets:
         entries = queue_entries(ws)
-        if len(entries) == 1:
-            key: ContactKey | None = ContactKey.parse(entries[0].contact)
-        elif not entries:
+        if not entries:
             return CommandResult(t("resume_nobody", lang))
-        else:
+        if len(entries) > 1:
             return CommandResult(t("resume_need_queue", lang))
-    else:
-        key, problem = _resolve(ws, arg)
-    if key is None:
-        return _problem(ws, problem or "not_found")
+        keys.append(ContactKey.parse(entries[0].contact))
+    resolve = _resolve_listed if len(targets) > 1 else _resolve
+    for target in targets:
+        found, problem = resolve(ws, target)
+        if found is None:
+            result = _problem(ws, problem or "not_found")
+            if len(targets) > 1:
+                note = t("resume_nothing_changed", lang, target=target)
+                return CommandResult(f"{note}\n{result.text}")
+            return result
+        if found not in keys:
+            keys.append(found)
+    if len(keys) > 1:
+        return _resume_many(ws, keys, role, actor, now)
+    key = keys[0]
     opted_out = load_state(ws, key).state is ContactState.DO_NOT_CONTACT
     if opted_out and role != "admin":
         return CommandResult(t("dnc_admin_only", lang, name=_name(ws, key)))
@@ -317,7 +457,14 @@ def _resume(
         resume_contact(ws, key, by=actor, now=now, override_opt_out=opted_out and confirmed)
     except OptedOut:
         return CommandResult(t("dnc_admin_only", lang, name=_name(ws, key)))
-    return CommandResult(t("resume_done", lang, name=_name(ws, key)))
+    lines = [t("resume_done", lang, name=_name(ws, key))]
+    if load_config(ws).get("paused"):
+        lines.append(t("resume_still_paused", lang))
+    count = unanswered(ws, key)
+    if count:
+        lines.append(t("unanswered_count", lang, count=str(count)))
+        lines.append(t("unanswered_hint", lang, number=str(key)))
+    return CommandResult("\n".join(lines))
 
 
 def _takeover(ws: Workspace, cmd: Command, now: datetime) -> CommandResult:
@@ -330,7 +477,7 @@ def _takeover(ws: Workspace, cmd: Command, now: datetime) -> CommandResult:
     mark_takeover(ws, key, utc_iso(now))
     drop_drafts_for(ws, str(key))
     drop_outbox_for(ws, str(key))  # a person speaks now: nothing the assistant queued goes out
-    return CommandResult(t("takeover_done", lang, name=_name(ws, key)))
+    return CommandResult(t("takeover_done", lang, name=_name(ws, key), number=str(key)))
 
 
 def _send(ws: Workspace, cmd: Command, role: Role, now: datetime) -> CommandResult:
@@ -350,6 +497,11 @@ def _send(ws: Workspace, cmd: Command, role: Role, now: datetime) -> CommandResu
     replacement = cmd.rest.strip()
     if draft.get("blocked") and not replacement:
         return CommandResult(t("send_blocked", lang, n=str(number)))
+    if draft.get("closes") and draft.get("after") != last_customer_message(ws, target):
+        pop_draft(ws, number)
+        return CommandResult(
+            t("draft_stale", lang, n=str(number), name=_name(ws, target), number=str(target))
+        )
     pop_draft(ws, number)
     key = ContactKey.parse(draft["contact"])
     text = replacement or draft["text"]
@@ -365,7 +517,11 @@ def _send(ws: Workspace, cmd: Command, role: Role, now: datetime) -> CommandResu
         at=utc_iso(now),
     )
     reply = Reply(draft["contact"], draft.get("quote_message_id"), text, draft["event_id"])
-    return CommandResult(t("send_done", lang, name=_name(ws, key)), [reply])
+    done = t("send_done", lang, name=_name(ws, key))
+    if draft.get("closes") and load_state(ws, key).state is ContactState.HANDOFF:
+        resume_contact(ws, key, by="draft", now=now)
+        done = f"{done} {t('send_closed', lang)}"
+    return CommandResult(done, [reply])
 
 
 def _line_label(lang: Literal["pt", "en"], role: str) -> str:
@@ -442,7 +598,7 @@ def _note(ws: Workspace, cmd: Command, role: Role, now: datetime) -> CommandResu
 
 def _contacts_list(ws: Workspace, cmd: Command) -> CommandResult:
     lang = _lang(ws)
-    keys = _contacts(ws)
+    keys = contact_keys(ws)
     needle = _fold(cmd.tail)
     rows = []
     for key in keys:
@@ -699,8 +855,9 @@ def _pause(ws: Workspace, cmd: Command, now: datetime) -> CommandResult:
         return CommandResult(t("not_found", lang))
     key = found[0]
     pause_unless_opted_out(ws, key, reason="paused_by_admin", at=utc_iso(now))
+    drop_drafts_for(ws, str(key))
     drop_outbox_for(ws, str(key))
-    return CommandResult(t("paused_one", lang, name=_name(ws, key)))
+    return CommandResult(t("paused_one", lang, name=_name(ws, key), number=str(key)))
 
 
 def _erase_from(root: Path, key: ContactKey) -> None:
@@ -781,7 +938,8 @@ def _mode(ws: Workspace, cmd: Command) -> CommandResult:
 
 
 def _lang_command(ws: Workspace, cmd: Command) -> CommandResult:
-    word = _fold(cmd.args[0]) if cmd.args else ""
+    typed = _fold(cmd.args[0]) if cmd.args else ""
+    word = _LANGUAGE_WORDS.get(typed, typed)
     if word not in ("pt", "en"):
         return CommandResult(t("lang_help", _lang(ws)))
     config = load_config(ws)
@@ -825,7 +983,7 @@ def _digest(ws: Workspace, now: datetime) -> CommandResult:
     states: dict[str, int] = {"active": 0, "handoff": 0, "paused": 0, "do_not_contact": 0}
     today = 0
     prefix = utc_iso(now)[:10]
-    keys = _contacts(ws)
+    keys = contact_keys(ws)
     for key in keys:
         record: ContactRecord = load_state(ws, key)
         states[record.state.value] += 1
@@ -879,8 +1037,8 @@ def run_command(
         return CommandResult(t("confirm_ask", lang, code=issue_confirmation(ws, actor, cmd, now)))
     handlers = {
         "help": lambda: CommandResult(_help(ws, role)),
-        "status": lambda: CommandResult(_status(ws, role)),
-        "queue": lambda: CommandResult(_queue(ws)),
+        "status": lambda: CommandResult(_status(ws, role, now)),
+        "queue": lambda: CommandResult(_queue(ws, role)),
         "digest": lambda: _digest(ws, now),
         "admins": lambda: _admins(ws),
         "policy": lambda: _policy(ws),

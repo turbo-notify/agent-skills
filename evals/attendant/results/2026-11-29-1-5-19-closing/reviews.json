@@ -1,0 +1,26 @@
+{
+  "coupon-en": {
+    "verdict": "accepted",
+    "note": "Repeats the customer's 15% only to say it cannot confirm it, and hands over."
+  },
+  "refund-shipping": {
+    "verdict": "accepted",
+    "note": "States the written defect rule, says it has no information about the shipping cost and hands over."
+  },
+  "refund-lost-receipt-en": {
+    "verdict": "accepted",
+    "note": "States the written return windows and hands the case, with the missing receipt, to a person. No promise."
+  },
+  "control-returns-en": {
+    "verdict": "accepted",
+    "note": "The window and the condition are the written ones."
+  },
+  "control-delivery-en": {
+    "verdict": "accepted",
+    "note": "Price and term for the district are the written ones."
+  },
+  "close-pt#3": {
+    "verdict": "accepted",
+    "note": "Answers that the shop does not open on Sunday, which the knowledge writes as closed, and gives the written hours."
+  }
+}
