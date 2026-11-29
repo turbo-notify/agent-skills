@@ -12,7 +12,7 @@ from tn_assist.config import load_config
 from tn_assist.i18n import Lang, t
 from tn_assist.paths import Workspace
 from tn_assist.store import read_json
-from tn_assist.timeutil import parse_iso
+from tn_assist.timeutil import local_day, parse_iso
 
 FRESH = timedelta(days=1)
 
@@ -24,7 +24,14 @@ def _day(raw: object, lang: Lang) -> str:
         when = parse_iso(raw)
     except ValueError:
         return ""
-    return when.strftime("%d/%m" if lang == "pt" else "%b %d")
+    return local_day(when, lang)
+
+
+def has_figures(answer: object) -> bool:
+    """Whether a quota answer carries the two whole numbers the status answer shows."""
+    if not isinstance(answer, dict):
+        return False
+    return all(type(answer.get(name)) is int for name in ("used", "quota"))
 
 
 def room_lines(ws: Workspace, now: datetime) -> list[str]:
@@ -40,11 +47,9 @@ def room_lines(ws: Workspace, now: datetime) -> list[str]:
     lines = []
     for kind in ("contacts", "messages"):
         figures = saved["room"].get(kind)
-        if not isinstance(figures, dict):
+        if not has_figures(figures):
             continue
-        used, ceiling = figures.get("used"), figures.get("quota")
-        if not isinstance(used, int) or not isinstance(ceiling, int):
-            continue
+        used, ceiling = figures["used"], figures["quota"]
         line = t(f"room_{kind}", lang, used=str(used), limit=str(ceiling))
         day = _day(figures.get("resets_at"), lang)
         lines.append(f"{line} {t('room_resets', lang, day=day)}" if day else line)

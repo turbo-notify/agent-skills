@@ -25,7 +25,7 @@ Repeat `tn_assist next --kinds contact,admin,attendant,compaction` until `item` 
 
 **Every customer delivery that will never arrive** (refused for a quota, a plan or any other final reason, or dropped after six hours) also runs `tn_assist undelivered --contact <number> --key <the delivery's idempotency_key> --cause <the error code>`: the answer is not counted as said, the conversation waits for a person (an opt out and a pause stay as they are) and the notice it returns names who got nothing. Carry it out.
 
-When the administrator asks for the status, and once a day, save the answers of `get_contact_quota` and `get_message_quota` to two files and run `tn_assist room --contacts <file> --messages <file>`: the status answer then shows the usage.
+Once a day, and when the administrator asks for the status **before you run the status command**, save the answers of `get_contact_quota` and `get_message_quota` to two files and run `tn_assist room --contacts <file> --messages <file>`: the status answer then shows the usage.
 
 ## 3. Housekeeping
 

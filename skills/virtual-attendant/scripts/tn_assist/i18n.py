@@ -178,6 +178,18 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "a resposta não foi entregue: {cause}",
         "en": "the answer was not delivered: {cause}",
     },
+    "resume_hint": {
+        "pt": "Para encerrar e devolver ao assistente, envie /retomar {number}.",
+        "en": "To close it and give it back to the assistant, send /resume {number}.",
+    },
+    "media_image": {"pt": "[imagem]", "en": "[image]"},
+    "media_audio": {"pt": "[áudio]", "en": "[audio]"},
+    "media_video": {"pt": "[vídeo]", "en": "[video]"},
+    "media_document": {"pt": "[arquivo]", "en": "[file]"},
+    "media_sticker": {"pt": "[figurinha]", "en": "[sticker]"},
+    "media_location": {"pt": "[localização]", "en": "[location]"},
+    "media_contact_card": {"pt": "[contato]", "en": "[contact card]"},
+    "media_other": {"pt": "[mensagem sem texto]", "en": "[message without text]"},
     "not_delivered_notice": {
         "pt": "A mensagem para {name} ({number}) não foi entregue: {cause}.",
         "en": "The message to {name} ({number}) was not delivered: {cause}.",

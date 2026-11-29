@@ -64,7 +64,7 @@ from tn_assist.state import (
     save_state,
 )
 from tn_assist.store import append_jsonl, read_json, write_json_atomic
-from tn_assist.timeutil import parse_iso, utc_iso
+from tn_assist.timeutil import local_minute, parse_iso, utc_iso
 from tn_assist.waiting import contact_keys, queue_entries, team_numbers, unanswered, why
 from tn_assist.waiting import display_name as _name
 
@@ -264,9 +264,8 @@ def _help(ws: Workspace, role: Role) -> str:
 def _status(ws: Workspace, role: Role, now: datetime) -> str:
     lang = _lang(ws)
     cursor = read_json(ws.path("cursor.json"), {})
-    last = (cursor.get("last_tick_at") if isinstance(cursor, dict) else None) or t(
-        "status_never", lang
-    )
+    stamp = cursor.get("last_tick_at") if isinstance(cursor, dict) else None
+    last = local_minute(str(stamp), lang) if stamp else t("status_never", lang)
     config = load_config(ws)
     mode = t("mode_auto" if config.get("mode") == "auto" else "mode_assist", lang)
     text = t(
