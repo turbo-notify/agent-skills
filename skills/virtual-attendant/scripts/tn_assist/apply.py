@@ -462,8 +462,20 @@ def _display_name(ws: Workspace, key: ContactKey) -> str:
 
 
 def _last_inbound(ws: Workspace, key: ContactKey) -> str:
+    """The customer's last message as a person can read it: never an empty line."""
     lines = [ln for ln in read_lines(ws, key) if ln.role == "contact" and ln.kind == "message"]
-    return (lines[-1].text if lines else "")[:200].replace("\n", " ")
+    if not lines:
+        return ""
+    last = lines[-1]
+    text = last.text.strip()
+    if last.type != "text" and (not text or _PLATFORM_LABEL.fullmatch(text)):
+        known = f"media_{last.type}"
+        return t(known if known in STRINGS else "media_other", _lang(ws))
+    return last.text[:200].replace("\n", " ")
+
+
+#: What the platform shows for a message with no text of its own, such as "[Image]".
+_PLATFORM_LABEL = re.compile(r"\[[^\]\n]{0,40}\]")
 
 
 def _notices(text: str) -> list[Action]:
@@ -579,8 +591,16 @@ def hand_over_undelivered(
     shown = f"{t(known, lang)} ({cause})" if known in STRINGS else cause
     name = _display_name(ws, key)
     told = _notices(t("not_delivered_notice", lang, name=name, number=str(key), cause=shown))
-    if record.state in (ContactState.PAUSED, ContactState.DO_NOT_CONTACT):
+    if record.state is ContactState.DO_NOT_CONTACT:
         return told
+    # a conversation that is already stopped says here how to give it back
+    back = _notices(
+        t("not_delivered_notice", lang, name=name, number=str(key), cause=shown)
+        + "\n"
+        + t("resume_hint", lang, number=str(key))
+    )
+    if record.state is ContactState.PAUSED:
+        return back
     reason = t("reason_not_delivered", lang, cause=shown)
     row = read_json(_escalation_path(ws, key), None)
     if record.state is ContactState.HANDOFF and isinstance(row, dict):
@@ -588,7 +608,7 @@ def hand_over_undelivered(
         if reason not in str(row.get("reason", "")):
             row["reason"] = f"{row.get('reason', '')} ({reason})"
             write_json_atomic(_escalation_path(ws, key), row)
-        return told
+        return back
     return _open_escalation(ws, key, Escalation(reason, "", "high"), now, record)
 
 

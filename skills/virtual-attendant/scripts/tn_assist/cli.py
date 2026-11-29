@@ -60,7 +60,7 @@ from tn_assist.queue import (
     mark_rejected,
     pending_count,
 )
-from tn_assist.room import room_lines
+from tn_assist.room import has_figures, room_lines
 from tn_assist.schema import MigrationFailed, WorkspaceTooNew, migrate
 from tn_assist.sources import (
     NeedsConfirmation,
@@ -339,10 +339,14 @@ def cmd_room(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     """A session records the two quota answers it read, so the status answer can show them."""
     room = {}
     for kind in ("contacts", "messages"):
+        why = f"the {kind} file is not a quota answer (used and quota as whole numbers)"
         try:
-            room[kind] = json.loads(Path(getattr(args, kind)).read_text(encoding="utf-8"))
+            figures = json.loads(Path(getattr(args, kind)).read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
-            raise CliError("bad_file", f"the {kind} file is not a JSON object") from error
+            raise CliError("bad_file", why) from error
+        if not has_figures(figures):
+            raise CliError("bad_file", why)
+        room[kind] = figures
     now = _now(args)
     write_json_atomic(ws.path("room.json"), {"at": utc_iso(now), "room": room})
     return {"lines": room_lines(ws, now)}
@@ -369,6 +373,8 @@ def cmd_status(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_admin(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
+    if args.action != "list" and not args.admin_number:
+        raise CliError("refused", "give --number with the administrator's phone digits")
     registry = Registry.load(ws)
     now = _now(args)
     try:
@@ -376,7 +382,7 @@ def cmd_admin(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
             pass
         elif args.action == "add":
             registry.add(
-                args.number,
+                args.admin_number,
                 args.name,
                 by="configurator",
                 via="configurator",
@@ -384,7 +390,7 @@ def cmd_admin(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
                 now=now,
             )
         else:
-            registry.remove(args.number, by="configurator", now=now)
+            registry.remove(args.admin_number, by="configurator", now=now)
     except ConnectedNumberNeedsConfirmation as error:
         raise CliError(
             "connected_number_needs_confirmation",
@@ -615,7 +621,8 @@ def _parser() -> argparse.ArgumentParser:
     add("status")
     p = add("admin")
     p.add_argument("action", choices=["list", "add", "remove"])
-    p.add_argument("--number")
+    # not "number": that is the workspace's number, given before the command or by the environment
+    p.add_argument("--number", dest="admin_number", metavar="DIGITS")
     p.add_argument("--name")
     p.add_argument("--confirm-connected", action="store_true")
     p = add("source")

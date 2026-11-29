@@ -91,6 +91,41 @@ def test_registering_the_connected_number_asks_for_confirmation_with_the_warning
     assert f.CONNECTED in listing["admins"] and listing["connected_is_admin"] is True
 
 
+@pytest.mark.parametrize("how", ["flags", "environment"])
+def test_admin_commands_work_as_typed_on_the_command_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    """The admin subcommand has its own --number: it must not take the place of the workspace's."""
+    init(tmp_path)
+    scope = {"BASE": str(tmp_path), "ORG": f.ORG, "NUMBER": f.NUM}
+    before: list[str] = []
+    for name, value in scope.items():
+        if how == "flags":
+            monkeypatch.delenv(f"TN_ASSIST_{name}", raising=False)
+            before += [f"--{name.lower()}", value]
+        else:
+            monkeypatch.setenv(f"TN_ASSIST_{name}", value)
+
+    def typed(*argv: str) -> tuple[int, dict[str, Any]]:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main([*before, *argv])
+        return code, json.loads(out.getvalue())
+
+    code, added = typed("admin", "add", "--number", "5511955550002", "--name", "Bia")
+    assert code == 0 and "5511955550002" in added["admins"]
+    assert typed("admin", "list")[1]["admins"] == added["admins"]
+    code, removed = typed("admin", "remove", "--number", "5511955550002")
+    assert code == 0 and removed["admins"] == [f.OWNER]
+
+
+@pytest.mark.parametrize("action", ["add", "remove"])
+def test_admin_without_a_number_is_refused_in_words(tmp_path: Path, action: str) -> None:
+    init(tmp_path)
+    code, out = run(tmp_path, "admin", action)
+    assert code == 1 and out["ok"] is False and "--number" in out["message"]
+
+
 def test_cursor_prime_and_fetch_plan(tmp_path: Path) -> None:
     init(tmp_path)
     _, empty = run(tmp_path, "cursor")

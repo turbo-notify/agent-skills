@@ -49,7 +49,7 @@ ANCHORS = frozenset(
 #: Small words that may stand next to them. None carries a question or a request.
 FILLERS = frozenset(
     """
-    muito demais bom bem pela pelo pelas pelos ajuda atencao informacao informacoes tempo rapidez
+    muito demais bom bem viu ata ah pela pelo pelas pelos ajuda atencao informacao informacoes tempo rapidez
     resposta retorno gentileza simpatia paciencia atendimento era so isso isto ate logo mais um
     uma ta tah e a o mil voce voces vc vcs
     you so much very a lot big thats all it got sounds good for your the help time info
