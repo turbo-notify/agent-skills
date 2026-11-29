@@ -165,4 +165,3 @@ def test_the_status_answer_speaks_the_local_time(
     text = run(ws, "/status", at=LATER).text
     assert cycle_at in text and restart in text
     assert "T12:01" not in text and "Z\n" not in text
-
