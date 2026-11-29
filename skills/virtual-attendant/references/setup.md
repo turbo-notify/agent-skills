@@ -13,6 +13,7 @@ Run this once per number, in a conversation with the person setting it up (the c
 - The business name, as customers know it.
 - The language for the people who run it: Portuguese (`pt`) or English (`en`).
 - "Is it just you?" If yes, this person will be administrator and attendant too. If not, ask who the administrators are (numbers with area code) and tell them the attendants need no registration: they use the phone or WhatsApp Web of the connected number.
+- The name of each administrator, for `--admin-name` and `--name`.
 - Which number to use. Show the result of `list_numbers` (alias, number, status) and let them choose. Keep the number's `id` (`num_…`) and its digits. If the list has no connected number (a new account), stop here: a number is paired in the Turbo Notify dashboard, with the phone at hand, and the MCP tools cannot do it. Tell the person to pair one there (the guide "Quickstart" on the Turbo Notify documentation site, step "Connect your main number"), and to come back when it shows as connected.
 
 ## 3. Find the organization id
@@ -66,11 +67,19 @@ During setup call `get_contact_quota` and `get_message_quota` for the number and
 
 During setup, and every time the administrator asks for the status, call `get_usage` and tell the administrator how many hours Turbo Notify keeps the text of a received message (`content_retention_hours`), the plan maximum (`content_retention_max_hours`, or that this is it) and where to change it (`content_retention_settings_url`). Without `content_retention_max_hours`, say only that the period depends on the account. Only if the administrator asks to keep text longer than the maximum and `longer_retention_on_other_plans` is true, add that other plans keep text longer (`plans_info_url`). Never mention amounts or offer a plan change. All of this is for the administrator and never to a customer: put none of it in the business knowledge or in a reply (`tn_assist` refuses a customer reply that carries one of the two links). Give only addresses that `get_usage` returned: without `content_retention_settings_url`, leave the link out; without `plans_info_url`, leave out the other plans sentence. Never write an address yourself.
 
-## 8. First run
+## 8. The AI line
 
-Ask the person to write "oi" to the number from a phone that is **not** a registered administrator (a friend, a second SIM): an administrator is never treated as a customer, so their "oi" would be read as a command. Then run one cycle ([tick.md](tick.md)). In assisted mode a draft arrives in the chat of the number with itself and to the administrators. Show it and explain `/enviar`.
+Ask whether the first answer of each chat should carry one line saying it comes from an AI. It is off by default and the assistant never says it is a person; some places require the notice for automated answers, so the business decides. If yes, run `tn_assist ai-notice on`.
 
-Then choose how to keep it running, with the file for the harness: [Claude Code](harness-claude-code.md), [Claude Desktop or Cowork](harness-claude-desktop.md), [Codex](harness-codex.md), [Antigravity](harness-antigravity.md). Say plainly what that harness can and cannot do (for example, Claude Desktop cannot run while the app is closed).
+## 9. First run
+
+Ask the person to write "oi" to the number from a phone that is **not** a registered administrator (a friend, a second SIM): an administrator is never treated as a customer, so their "oi" would be read as a command. Then run one cycle ([tick.md](tick.md)). In assisted mode a draft arrives in the chat of the number with itself and to the administrators. Show it and explain `/enviar`. Say that in assisted mode the customer receives nothing until someone approves, a customer who needs a person included.
+
+## 10. Keep it running and check
+
+Choose how to keep it running, with the file for the harness: [Claude Code](harness-claude-code.md), [Claude Desktop or Cowork](harness-claude-desktop.md), [Codex](harness-codex.md), [Antigravity](harness-antigravity.md). Say plainly what that harness can and cannot do (for example, Claude Desktop cannot run while the app is closed). Where that file offers a service, install it (`tn_assist service install`).
+
+Finish with `tn_assist doctor`: it lists what is ready and the one next step for each thing missing, in the language of the business. Read its `lines` to the person and solve each item marked as missing.
 
 ## Without Python
 

@@ -141,12 +141,12 @@ REPLACEMENTS: tuple[Replacement, ...] = (
     ),
     Replacement(
         f"{SKILL}/references/setup.md",
-        "Then choose how to keep it running, with the file for the harness: "
+        "Choose how to keep it running, with the file for the harness: "
         "[Claude Code](harness-claude-code.md), "
         "[Claude Desktop or Cowork](harness-claude-desktop.md), [Codex](harness-codex.md), "
         "[Antigravity](harness-antigravity.md). Say plainly what that harness can and cannot do "
         "(for example, Claude Desktop cannot run while the app is closed).",
-        "Then choose how to keep it running, with [the Codex file](harness-codex.md). "
+        "Choose how to keep it running, with [the Codex file](harness-codex.md). "
         "Say plainly what it can and cannot do (for example, it cannot run while the computer "
         "is off).",
     ),
@@ -165,8 +165,8 @@ REPLACEMENTS: tuple[Replacement, ...] = (
         "Interval, logs and stopping work as in [harness-claude-code.md](harness-claude-code.md).",
         "It checks every 20 seconds (`--interval`). Logs with ids and counts (never message "
         "text) are in `<workspace>/logs/runner.jsonl`. To keep it running after you close the "
-        "terminal, use what your system offers (`tmux`, `launchd`, `systemd`). To stop, press "
-        "Ctrl+C: if you restart quickly, the next start catches up on what is still within "
+        "terminal, install the service described below. To stop a runner started in a terminal, "
+        "press Ctrl+C: if you restart quickly, the next start catches up on what is still within "
         "the account's message window (`content_retention_hours` in `get_usage`). A second "
         "runner on the same workspace does nothing.",
     ),
