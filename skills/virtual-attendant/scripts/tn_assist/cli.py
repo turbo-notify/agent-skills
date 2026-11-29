@@ -577,10 +577,11 @@ def cmd_doctor(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         state: dict[str, Any] = service.status(ws, platform=sys.platform, home=home, run=_system)
     except service.ServiceError:
         state = {"installed": False, "running": False}  # a system without the service
-    key = os.environ.get("TURBO_NOTIFY_API_KEY", "")
-    if not key:
+    key = ""
+    if state.get("installed"):  # what the service answers with is what has to be right
         with contextlib.suppress(OSError):
-            key = (service.folder_for(ws) / "key").read_text(encoding="utf-8").strip()
+            key = (service.folder_for(ws) / "key").read_text(encoding="utf-8")
+    key = key or os.environ.get("TURBO_NOTIFY_API_KEY", "")
     base = os.environ.get("TURBO_NOTIFY_API_URL", "https://api.turbonotify.com")
 
     def numbers(value: str) -> Any:

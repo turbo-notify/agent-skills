@@ -39,6 +39,24 @@ DOCTOR_STRINGS: dict[str, dict[str, str]] = {
         "para responder o tempo todo, use o Claude Code ou o Codex",
         "to answer around the clock, use Claude Code or Codex",
     ),
+    "doctor_agent_api": _both(
+        "Modelo chamado pela API, sem programa de agente",
+        "Model called over its API, with no agent program",
+    ),
+    "doctor_agent_unknown": _both(
+        "Não está definido qual agente responde", "No agent is set to answer"
+    ),
+    "doctor_run_api": _both(
+        "deixe `tn_assist run --harness api` rodando com TN_LLM_API_KEY e TN_LLM_MODEL",
+        "keep `tn_assist run --harness api` running with TN_LLM_API_KEY and TN_LLM_MODEL",
+    ),
+    "doctor_session_open": _both(
+        "abra o aplicativo e peça para rodar um ciclo",
+        "open the app and ask it to run a cycle",
+    ),
+    "doctor_key_malformed": _both(
+        "A chave da API está com formato inválido", "The API key is not in a valid form"
+    ),
     "doctor_key": _both("Chave da API aceita", "API key accepted"),
     "doctor_key_absent": _both("Chave da API", "API key"),
     "doctor_key_create": _both(

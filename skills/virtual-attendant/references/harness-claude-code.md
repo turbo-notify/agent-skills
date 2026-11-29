@@ -44,7 +44,7 @@ python3 <skill folder>/scripts/tn_assist doctor
 
 - The key is kept in a file only you can read, inside the data folder (`service/<num_…>/`). It is not written to the service definition or to a log.
 - At every start the service runs the newest installed copy of the skill: the folder you installed from and the plugin folders of Claude Code and Codex.
-- `--keep-awake` (macOS) stops the computer from sleeping while the attendant runs. Without it the attendant stops answering when the computer sleeps. Ask the person before using it.
+- `--keep-awake` (macOS) keeps the computer from sleeping on its own while the attendant runs on mains power. Closing the lid of a laptop still puts it to sleep, and a computer that sleeps stops answering. Ask the person before using it.
 - `--interval <seconds>` and `--model <model>` work as with `run`. To change them, run `service install` again.
 - On Linux the service belongs to your login session. To keep it running after you log out, an administrator of the machine runs `loginctl enable-linger <user>`.
 - `service uninstall` removes the service and the stored key. Windows is not supported: run the command of the previous section.

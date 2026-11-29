@@ -98,6 +98,22 @@ def _known(word: str) -> str | None:
     return next((v for v in _variants(word) if v in _ALLOWED), None)
 
 
+#: "viu" closes a thanks ("valeu, viu"), but "você viu isso" asks, with or without the mark.
+_SEEN_BY = frozenset({"voce", "voces", "vc", "vcs"})
+_SEEN_WHAT = frozenset({"isso", "isto", "o", "a", "os", "as"})
+
+
+def _asks_if_seen(words: list[str]) -> bool:
+    for index, word in enumerate(words):
+        if word != "viu":
+            continue
+        if index and words[index - 1] in _SEEN_BY:
+            return True
+        if index + 1 < len(words) and words[index + 1] in _SEEN_WHAT:
+            return True
+    return False
+
+
 def is_closing(text: str) -> bool:
     """True when ``text`` is a thanks or an acknowledgement and nothing else."""
     raw = text.strip()
@@ -118,6 +134,8 @@ def is_closing(text: str) -> bool:
     if any(word is None for word in words):
         return False
     known = [word for word in words if word is not None]
+    if _asks_if_seen(known):
+        return False
     pairs = {(a, b) for a, b in zip(known, known[1:])}
     return any(word in ANCHORS for word in known) or bool(pairs & PHRASES)
 

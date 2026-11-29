@@ -11,6 +11,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -135,6 +136,9 @@ class Api(Protocol):
     ) -> None: ...
 
 
+_HEADER_SAFE = re.compile(r"[\x21-\x7e]+")
+
+
 class RestApi:
     """The Turbo Notify REST API. The only place the runner uses the key."""
 
@@ -147,6 +151,9 @@ class RestApi:
     def _call(
         self, method: str, path: str, body: dict[str, Any] | None = None, key: str | None = None
     ) -> Any:
+        if not _HEADER_SAFE.fullmatch(self._key):
+            # a header error would carry the whole key in its message
+            raise ApiError(0, "bad_key")
         headers = {
             "Authorization": f"Bearer {self._key}",
             "Accept": "application/json",

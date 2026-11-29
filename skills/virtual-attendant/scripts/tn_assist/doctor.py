@@ -16,13 +16,15 @@ from tn_assist.knowledge import DEFAULT_FILE_NAMES
 from tn_assist.paths import Workspace
 from tn_assist.retrieval import parse_index
 from tn_assist.runner import ApiError
-from tn_assist.service import HARNESS_PROGRAMS, Run, Which
+from tn_assist.service import HARNESS_PROGRAMS, KEY_PATTERN, Run, Which
 from tn_assist.store import read_json
 from tn_assist.timeutil import local_minute, parse_iso
 
 State = Literal["ok", "missing", "warn"]
 SIGN_IN = {"claude-code": ("auth", "login"), "codex": ("login", "")}
 SIGN_IN_STATUS = {"claude-code": ("auth", "status"), "codex": ("login", "status")}
+#: Agent programs that answer only while their app is open.
+SESSION_ONLY = frozenset({"claude-desktop", "antigravity"})
 #: The longest silence of a running attendant, whatever its interval.
 QUIET = timedelta(minutes=5)
 
@@ -49,8 +51,9 @@ def check(
 ) -> dict[str, Any]:
     config = load_config(ws)
     lang: Lang = "en" if config.get("lang") == "en" else "pt"
-    harness = str(config.get("harness") or "")
-    unattended = harness in HARNESS_PROGRAMS
+    # an installed service says which program really answers
+    installed = bool(service.get("installed"))
+    harness = str((service.get("harness") if installed else None) or config.get("harness") or "")
 
     def say(name: str, **fields: str) -> str:
         return t(f"doctor_{name}", lang, **fields)
@@ -76,8 +79,8 @@ def check(
     )
     mode = "mode_auto" if config.get("mode") == "auto" else "mode_assist"
     checks.append(Check("mode", "ok", say(mode)))
-    checks.append(_service(platform, service, say))
-    checks.append(_running(ws, service, now, unattended, lang, say))
+    checks.append(_service(platform, service, harness, say))
+    checks.append(_running(ws, service, now, harness, lang, say))
     ready = all(item.state != "missing" for item in checks)
     lines = []
     for item in checks:
@@ -93,8 +96,12 @@ Say = Callable[..., str]
 
 def _agent(harness: str, which: Which, run: Run, say: Say) -> Check:
     program = HARNESS_PROGRAMS.get(harness)
-    if program is None:
+    if harness == "api":
+        return Check("agent", "ok", say("agent_api"))
+    if harness in SESSION_ONLY:
         return Check("agent", "warn", say("agent_session"), say("agent_session_next"))
+    if program is None:
+        return Check("agent", "warn", say("agent_unknown"), say("service_install"))
     label = say("agent", program=program)
     found = which(program)
     if not found:
@@ -108,11 +115,14 @@ def _agent(harness: str, which: Which, run: Run, say: Say) -> Check:
 
 def _platform(ws: Workspace, key: str, numbers: Callable[[str], Any], say: Say) -> list[Check]:
     unknown = Check("number", "warn", say("number_unknown"), say("again"))
+    key = key.strip()
     if not key:
         return [
             Check("key", "missing", say("key_absent"), say("key_create")),
             unknown,
         ]
+    if not KEY_PATTERN.fullmatch(key):  # never sent, and never shown
+        return [Check("key", "missing", say("key_malformed"), say("key_create")), unknown]
     try:
         answer = numbers(key)
     except ApiError as error:
@@ -146,9 +156,19 @@ def _taught(ws: Workspace) -> int:
     )
 
 
-def _service(platform: str, service: Mapping[str, Any], say: Say) -> Check:
+def _next_step(harness: str, installed: bool) -> str:
+    """How this kind of attendant is made to answer."""
+    if harness == "api":
+        return "run_api"
+    if harness in SESSION_ONLY:
+        return "session_open"
+    return "service_again" if installed else "service_install"
+
+
+def _service(platform: str, service: Mapping[str, Any], harness: str, say: Say) -> Check:
     if not service.get("installed"):
-        return Check("service", "warn", say("service_absent"), say("service_install"))
+        step = say(_next_step(harness, installed=False))
+        return Check("service", "warn", say("service_absent"), step)
     if not service.get("running"):
         return Check("service", "missing", say("service_down"), say("service_again"))
     if platform == "darwin" and not service.get("keep_awake"):
@@ -160,7 +180,7 @@ def _running(
     ws: Workspace,
     service: Mapping[str, Any],
     now: datetime,
-    unattended: bool,
+    harness: str,
     lang: Lang,
     say: Say,
 ) -> Check:
@@ -174,6 +194,6 @@ def _running(
         recent = False
     if recent:
         return Check("running", "ok", say("running", last=local_minute(str(stamp), lang)))
-    state: State = "missing" if unattended else "warn"
-    step = "service_again" if service.get("installed") else "service_install"
+    state: State = "warn" if harness in SESSION_ONLY else "missing"
+    step = _next_step(harness, bool(service.get("installed")))
     return Check("running", state, say("running_not"), say(step))
