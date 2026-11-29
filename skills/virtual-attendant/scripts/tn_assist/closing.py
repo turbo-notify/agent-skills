@@ -50,8 +50,8 @@ ANCHORS = frozenset(
 FILLERS = frozenset(
     """
     muito demais bom bem viu ata ah pela pelo pelas pelos ajuda atencao informacao informacoes
-    tempo rapidez resposta retorno gentileza simpatia paciencia atendimento era so isso isto ate logo mais um
-    uma ta tah e a o mil voce voces vc vcs
+    tempo rapidez resposta retorno gentileza simpatia paciencia atendimento era so isso isto ate
+    logo mais um uma ta tah e a o mil voce voces vc vcs
     you so much very a lot big thats all it got sounds good for your the help time info
     information answer reply response quick quickly again see later soon really truly just is was
     been that
