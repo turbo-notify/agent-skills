@@ -15,7 +15,7 @@ from tests.support.fakes import FakeHarness
 from tests.unit.test_console import run
 from tests.unit.test_runner import ANA, T0, cycle, setup
 from tn_assist import pack
-from tn_assist.apply import hand_over_undelivered
+from tn_assist.apply import hand_over_undelivered, parse_decision
 from tn_assist.closing import is_closing
 from tn_assist.config import load_config, save_config
 from tn_assist.state import ContactState, load_state, save_state
@@ -165,3 +165,19 @@ def test_the_status_answer_speaks_the_local_time(
     text = run(ws, "/status", at=LATER).text
     assert cycle_at in text and restart in text
     assert "T12:01" not in text and "Z\n" not in text
+
+
+# --- D15: the prompt says how a fact is named, so a good answer is not thrown away ------
+
+
+@pytest.mark.parametrize("prompt", ["CONTACT_OUTPUT_FORMAT", "COMPACTION_CONTRACT"])
+def test_the_prompt_says_how_a_fact_is_named(prompt: str) -> None:
+    text = getattr(pack, prompt)
+    assert pack.FACT_KEY_RULE in text
+    assert "lowercase English letters, digits and underscores" in pack.FACT_KEY_RULE
+    assert "customer_goal" in pack.FACT_KEY_RULE
+
+
+def test_the_example_of_the_rule_is_a_name_the_helper_accepts() -> None:
+    raw = '{"reply": "ok", "facts": [{"key": "customer_goal", "value": "comprar"}]}'
+    assert [fact.key for fact in parse_decision("contact", raw).facts] == ["customer_goal"]

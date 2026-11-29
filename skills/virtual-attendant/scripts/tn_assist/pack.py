@@ -49,13 +49,19 @@ SHORTENED = " [message shortened]"
 MIN_BODY_CHARS = 400
 MAX_MESSAGES_PER_PACK = 20
 
+#: How a fact is named. An answer with another name is refused whole, so the model is told.
+FACT_KEY_RULE = (
+    'Each fact "key" is a short name in lowercase English letters, digits and underscores, '
+    'with no spaces or accents, such as "customer_goal" or "budget"; its "value" is text.'
+)
+
 CONTACT_OUTPUT_FORMAT = (
     "Answer with one JSON object and nothing else:\n"
     '{"reply": string or null, "facts": [{"key": string, "value": string}], '
     '"escalate": null or {"reason": string, "summary": string, "urgency": "low"|"normal"|"high"}, '
     '"language": two-letter code of the language of your reply, such as "pt" or "en", or null, '
     '"state": null or "do_not_contact", "quote": null or "msg_…", '
-    '"no_reply_needed": true or false}'
+    '"no_reply_needed": true or false}\n' + FACT_KEY_RULE
 )
 
 #: When a customer goes to a person (D6 of the design). The model reads these words in the pack; the
@@ -150,10 +156,14 @@ DETAILED_LIMIT = 8
 SHOWN_LINES = 4
 SHOWN_CHARS = 300
 
-COMPACTION_CONTRACT = """Summarize the conversation excerpt below for the customer's long-term memory.
+COMPACTION_CONTRACT = (
+    """Summarize the conversation excerpt below for the customer's long-term memory.
 Answer with one JSON object: {"summary": string, "facts": [{"key": string, "value": string}]}.
 Keep names, interests, objections, prices quoted and commitments. No other text.
 """
+    + FACT_KEY_RULE
+    + "\n"
+)
 
 
 @dataclass(frozen=True)
