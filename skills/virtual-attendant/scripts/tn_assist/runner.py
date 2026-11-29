@@ -672,7 +672,15 @@ def run_cycle(
         lock.release()
 
 
-def run_forever(cfg: RunnerConfig, api: Api, *, once: bool = False) -> None:
+def run_forever(
+    cfg: RunnerConfig,
+    api: Api,
+    *,
+    once: bool = False,
+    should_stop: Callable[[], bool] | None = None,
+    sleep: Sleep = time.sleep,
+) -> bool:
+    """Run cycles until stopped. ``True`` when ``should_stop`` ended it after a cycle."""
     while True:
         try:
             run_cycle(cfg, api)
@@ -682,5 +690,8 @@ def run_forever(cfg: RunnerConfig, api: Api, *, once: bool = False) -> None:
             # a sleeping laptop, a 502 or a bad body must not end the attendant: log and try again
             _log(cfg.workspace, "cycle_failed", error=type(error).__name__)
         if once:
-            return
-        time.sleep(max(5, min(cfg.interval_s, 600)))
+            return False
+        if should_stop is not None and should_stop():
+            _log(cfg.workspace, "restarting_for_update")
+            return True
+        sleep(max(5, min(cfg.interval_s, 600)))

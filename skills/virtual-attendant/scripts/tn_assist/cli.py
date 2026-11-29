@@ -12,13 +12,15 @@ import contextlib
 import dataclasses
 import json
 import os
+import shutil
+import subprocess
 import sys
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any
 
-from tn_assist import __version__
+from tn_assist import __version__, service
 from tn_assist.admins import (
     AdminError,
     ConnectedNumberNeedsConfirmation,
@@ -547,9 +549,51 @@ def cmd_run(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     cmd_migrate(
         ws, args
     )  # a new version may need a newer folder layout; refuses a folder from a newer one
+    should_stop = None
+    if args.service:
+        config = Path(args.service)
+
+        def should_stop() -> bool:
+            return service.newer_installed(config)
+
+    update = False
     with contextlib.suppress(KeyboardInterrupt):
-        run_forever(cfg, api, once=args.once)
-    return {"stopped": True}
+        update = run_forever(cfg, api, once=args.once, should_stop=should_stop)
+    return {"stopped": True, "for_update": update}
+
+
+def _system(argv: list[str]) -> tuple[int, str]:
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 1, type(error).__name__
+    return done.returncode, done.stdout + done.stderr
+
+
+def cmd_service(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
+    home = Path.home()
+    try:
+        if args.action == "status":
+            return service.status(ws, platform=sys.platform, home=home, run=_system)
+        if args.action == "uninstall":
+            return service.uninstall(ws, platform=sys.platform, home=home, run=_system)
+        return service.install(
+            ws,
+            harness=args.harness or str(load_config(ws).get("harness") or ""),
+            interval=args.interval,
+            key=os.environ.get("TURBO_NOTIFY_API_KEY", ""),
+            keep_awake=args.keep_awake,
+            model=args.model,
+            platform=sys.platform,
+            home=home,
+            python=sys.executable,
+            source=Path(__file__).resolve().parent,
+            which=shutil.which,
+            run=_system,
+            environ=os.environ,
+        )
+    except service.ServiceError as error:
+        raise CliError(error.code, str(error)) from error
 
 
 def cmd_purge(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
@@ -667,6 +711,13 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--interval", type=int, default=20)
     p.add_argument("--once", action="store_true")
     p.add_argument("--model")
+    p.add_argument("--service", help="the service settings file; set by the installed service")
+    p = add("service", now=False)
+    p.add_argument("action", choices=["install", "status", "uninstall"])
+    p.add_argument("--harness", choices=["claude-code", "codex", "claude-desktop", "antigravity"])
+    p.add_argument("--interval", type=int, default=20, help="seconds between checks")
+    p.add_argument("--keep-awake", action="store_true", help="macOS: do not let it sleep")
+    p.add_argument("--model")
     return root
 
 
@@ -695,6 +746,7 @@ _WORKSPACE_COMMANDS = {
     "forget": cmd_forget,
     "purge": cmd_purge,
     "run": cmd_run,
+    "service": cmd_service,
 }
 
 

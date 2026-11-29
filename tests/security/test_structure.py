@@ -37,10 +37,22 @@ HARNESS_FILES = re.compile(r"CLAUDE\.md|AGENTS\.md|GEMINI\.md|MEMORY\.md|\.claud
 
 
 @pytest.mark.parametrize(
-    "path", [p for p in HELPER if p.name != "profiles.py"], ids=lambda p: p.name
+    "path",
+    [p for p in HELPER if p.name not in ("profiles.py", "launcher.py")],
+    ids=lambda p: p.name,
 )
 def test_the_helper_never_names_a_harness_memory_or_instruction_file(path: Path) -> None:
     assert not HARNESS_FILES.search(_code(path)), path.name
+
+
+def test_the_launcher_knows_only_the_plugin_caches_and_never_writes_there() -> None:
+    code = _code(next(p for p in HELPER if p.name == "launcher.py"))
+    caches = 'PLUGIN_CACHES = ((".claude", "plugins", "cache"), (".codex", "plugins", "cache"))'
+    assert caches in code
+    assert not HARNESS_FILES.search(code.replace(caches, ""))
+    # its only write is the record of what is running, in its own folder
+    assert code.count("write_text(") == 1 and '(folder / "running.json").write_text(' in code
+    assert not any(verb in code for verb in ("unlink(", "rmtree(", "rename(", "mkdir("))
 
 
 def test_only_the_profiles_know_those_files_and_only_to_switch_them_off() -> None:
