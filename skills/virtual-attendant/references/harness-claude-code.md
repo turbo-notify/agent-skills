@@ -28,9 +28,26 @@ python3 <skill folder>/scripts/tn_assist run --harness claude-code
 
 - Needs: Claude Code logged in on this machine, Python 3.9 or newer, the computer on and online.
 - It checks every 20 seconds (`--interval`). Idle cycles cost no model tokens. Each customer message costs one short model turn (and a second one now and then to summarize a long conversation).
-- To keep it running after you close the terminal, use what your system offers (`tmux`, `launchd`, `systemd`, a service manager). Logs with ids and counts (never message text) are in `<workspace>/logs/runner.jsonl`.
-- To stop: Ctrl+C. Nothing is lost if you restart quickly: the next start catches up on what is still within the account's message window (`content_retention_hours` in `get_usage`).
+- Logs with ids and counts (never message text) are in `<workspace>/logs/runner.jsonl`.
+- To stop a runner started in a terminal: Ctrl+C. Nothing is lost if you restart quickly: the next start catches up on what is still within the account's message window (`content_retention_hours` in `get_usage`).
 - A second runner on the same workspace does nothing.
+
+## As a service (recommended)
+
+On macOS and Linux one command makes the attendant start at login, restart when it ends and move to a newer version of the skill by itself. In a terminal where the two `export` lines above (the key and the workspace) are set:
+
+```
+python3 <skill folder>/scripts/tn_assist service install --harness claude-code
+python3 <skill folder>/scripts/tn_assist service status
+python3 <skill folder>/scripts/tn_assist doctor
+```
+
+- The key is kept in a file only you can read, inside the data folder (`service/<num_…>/`). It is not written to the service definition or to a log.
+- At every start the service runs the newest installed copy of the skill: the folder you installed from and the plugin folders of Claude Code and Codex.
+- `--keep-awake` (macOS) stops the computer from sleeping while the attendant runs. Without it the attendant stops answering when the computer sleeps. Ask the person before using it.
+- `--interval <seconds>` and `--model <model>` work as with `run`. To change them, run `service install` again.
+- On Linux the service belongs to your login session. To keep it running after you log out, an administrator of the machine runs `loginctl enable-linger <user>`.
+- `service uninstall` removes the service and the stored key. Windows is not supported: run the command of the previous section.
 
 ## In session
 

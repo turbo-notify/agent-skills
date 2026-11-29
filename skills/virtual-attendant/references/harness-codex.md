@@ -33,6 +33,23 @@ python3 <skill folder>/scripts/tn_assist run --harness codex
 - A customer's process has no tools and no key. An administrator's process gets only the read tools of Turbo Notify.
 - Idle cycles cost no model tokens. Interval, logs and stopping work as in [harness-claude-code.md](harness-claude-code.md).
 
+## As a service (recommended)
+
+On macOS and Linux one command makes the attendant start at login, restart when it ends and move to a newer version of the skill by itself. In a terminal where the two `export` lines above (the key and the workspace) are set:
+
+```
+python3 <skill folder>/scripts/tn_assist service install --harness codex
+python3 <skill folder>/scripts/tn_assist service status
+python3 <skill folder>/scripts/tn_assist doctor
+```
+
+- The key is kept in a file only you can read, inside the data folder (`service/<num_…>/`). It is not written to the service definition or to a log.
+- At every start the service runs the newest installed copy of the skill: the folder you installed from and the folders where your agent programs keep installed plugins.
+- `--keep-awake` (macOS) stops the computer from sleeping while the attendant runs. Without it the attendant stops answering when the computer sleeps. Ask the person before using it.
+- `--interval <seconds>` and `--model <model>` work as with `run`. To change them, run `service install` again.
+- On Linux the service belongs to your login session. To keep it running after you log out, an administrator of the machine runs `loginctl enable-linger <user>`.
+- `service uninstall` removes the service and the stored key. Windows is not supported: run the command of the previous section.
+
 ## In session
 
 Codex cannot give a conversation with no tools, so work in **assisted mode only**: every answer is a draft that a person approves. Follow [tick.md](tick.md) and [contact-turn.md](contact-turn.md), one customer at a time, and say this limit to the person who set it up.

@@ -4,7 +4,7 @@
 
 The knowledge does not answer a question about a price, stock, a deadline, a promise, a commitment or a policy of something the business does, the customer asks for a person, is upset or hostile, the customer insists on something unrelated to the business after you said what the business does, brings up a payment problem, a refund or exchange, a complaint or a legal matter (or asks the assistant to promise or confirm something in writing), two replies in a row did not get the customer closer to what they need, or the message is a file with no text that cannot be read. The decision carries `escalate`; the helper does the rest:
 
-- the customer gets one message saying a person will continue (in their language, from the decision or a default);
+- the customer gets one message saying a person will continue (in their language, from the decision or a default), and it asks them nothing. In assisted mode that message is a draft too: the customer receives nothing until someone approves it;
 - the assistant stops answering that customer (state `handoff`);
 - the administrators and the number's chat with itself receive one notice with the reason, a short summary and the last message;
 - after four hours without action, one reminder.

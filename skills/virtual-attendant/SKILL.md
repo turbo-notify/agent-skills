@@ -37,6 +37,8 @@ In a one-person business all of these are the same person. Groups are never answ
 - **Start, keep running, handle a message**: follow [references/tick.md](references/tick.md), then the file for your harness: [Claude Code](references/harness-claude-code.md), [Claude Desktop or Cowork](references/harness-claude-desktop.md), [Codex](references/harness-codex.md), [Antigravity](references/harness-antigravity.md).
 - **Status**: run `tn_assist status` and explain it plainly. Then call `get_usage` and tell the administrator how long message text is kept, the plan maximum and the settings link, as in the section "The message window" of [references/setup.md](references/setup.md).
 - **Update**: follow [references/update.md](references/update.md). The version is checked on every cycle.
+- **Check that it is ready, or why it is not answering**: run `tn_assist doctor` and read its `lines` to the person.
+- **Keep it answering after the terminal closes**: `tn_assist service install` (macOS and Linux), described in the file of the harness.
 - **Teach the business something, change prices, add an administrator**: these are console commands. See [references/admin-console.md](references/admin-console.md).
 
 If it is not clear which one, ask.
