@@ -69,6 +69,10 @@ def write_knowledge(
     return relative
 
 
+#: The files a new workspace starts with: they say how to behave, nothing about the business.
+DEFAULT_FILE_NAMES = frozenset(_DEFAULT_FILES["pt"]) | frozenset(_DEFAULT_FILES["en"])
+
+
 def seed_defaults(ws: Workspace, lang: str = "pt") -> None:
     """Safe, generic files so a new workspace can answer before anything is taught."""
     for name, (description, text) in _DEFAULT_FILES["en" if lang == "en" else "pt"].items():

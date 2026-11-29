@@ -215,5 +215,7 @@ def t(key: str, lang: Lang, **fields: str) -> str:
 
 
 from tn_assist.i18n_console import CONSOLE_STRINGS  # noqa: E402
+from tn_assist.i18n_doctor import DOCTOR_STRINGS  # noqa: E402
 
 STRINGS.update(CONSOLE_STRINGS)
+STRINGS.update(DOCTOR_STRINGS)

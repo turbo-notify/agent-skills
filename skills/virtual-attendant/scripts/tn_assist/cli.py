@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any
 
-from tn_assist import __version__, service
+from tn_assist import __version__, doctor, service
 from tn_assist.admins import (
     AdminError,
     ConnectedNumberNeedsConfirmation,
@@ -63,6 +63,7 @@ from tn_assist.queue import (
     pending_count,
 )
 from tn_assist.room import has_figures, room_lines
+from tn_assist.runner import RestApi
 from tn_assist.schema import MigrationFailed, WorkspaceTooNew, migrate
 from tn_assist.sources import (
     NeedsConfirmation,
@@ -531,7 +532,7 @@ def cmd_forget(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
 
 def cmd_run(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     from tn_assist.profiles import KEY_ENV
-    from tn_assist.runner import RestApi, RunnerConfig, run_forever
+    from tn_assist.runner import RunnerConfig, run_forever
 
     key = os.environ.get(KEY_ENV, "")
     if not key:
@@ -568,6 +569,35 @@ def _system(argv: list[str]) -> tuple[int, str]:
     except (OSError, subprocess.TimeoutExpired) as error:
         return 1, type(error).__name__
     return done.returncode, done.stdout + done.stderr
+
+
+def cmd_doctor(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
+    home = Path.home()
+    try:
+        state: dict[str, Any] = service.status(ws, platform=sys.platform, home=home, run=_system)
+    except service.ServiceError:
+        state = {"installed": False, "running": False}  # a system without the service
+    key = os.environ.get("TURBO_NOTIFY_API_KEY", "")
+    if not key:
+        with contextlib.suppress(OSError):
+            key = (service.folder_for(ws) / "key").read_text(encoding="utf-8").strip()
+    base = os.environ.get("TURBO_NOTIFY_API_URL", "https://api.turbonotify.com")
+
+    def numbers(value: str) -> Any:
+        return RestApi(base, value, ws.num_id).numbers()
+
+    report = doctor.check(
+        ws,
+        platform=sys.platform,
+        python=(sys.version_info.major, sys.version_info.minor, sys.version_info.micro),
+        which=shutil.which,
+        run=_system,
+        key=key,
+        numbers=numbers,
+        service=state,
+        now=_now(args),
+    )
+    return {**report, "exit_code": 0 if report["ready"] else 1}
 
 
 def cmd_service(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
@@ -712,6 +742,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--once", action="store_true")
     p.add_argument("--model")
     p.add_argument("--service", help="the service settings file; set by the installed service")
+    add("doctor")
     p = add("service", now=False)
     p.add_argument("action", choices=["install", "status", "uninstall"])
     p.add_argument("--harness", choices=["claude-code", "codex", "claude-desktop", "antigravity"])
@@ -747,6 +778,7 @@ _WORKSPACE_COMMANDS = {
     "purge": cmd_purge,
     "run": cmd_run,
     "service": cmd_service,
+    "doctor": cmd_doctor,
 }
 
 
@@ -780,8 +812,9 @@ def main(
                 payload = cmd_set(ws, args)
             else:
                 payload = _WORKSPACE_COMMANDS[args.command](ws, args)
+        code = int(payload.pop("exit_code", 0))
         print(json.dumps({"ok": True, **payload}, ensure_ascii=False))
-        return 0
+        return code
     except CliError as error:
         print(
             json.dumps(
