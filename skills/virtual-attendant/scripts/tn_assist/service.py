@@ -2,9 +2,9 @@
 
 A launch agent on macOS, a user unit on Linux. The service runs a launcher kept in the data
 folder, which starts the newest installed copy of the skill; when a newer copy appears the running
-attendant hands its process back to the launcher, which starts it at once. The API key lives in a file only its owner
-can read, outside the workspace (which export and migration copy), and is never written to the
-service definition or to a log.
+attendant hands its process back to the launcher, which starts it at once. The API key lives in a
+file only its owner can read, outside the workspace (which export and migration copy), and is
+never written to the service definition or to a log.
 """
 
 from __future__ import annotations
