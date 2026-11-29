@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import plistlib
+import sys
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -208,3 +209,27 @@ def test_asking_whether_someone_saw_something_is_not_a_closing(text: str) -> Non
 @pytest.mark.parametrize("text", ["valeu, viu", "obrigado viu", "show brigada viu", "viu, obg"])
 def test_viu_at_the_end_of_a_thanks_still_closes(text: str) -> None:
     assert is_closing(text)
+
+
+# --- an update does not wait for the service manager -------------------------------------
+
+
+@pytest.mark.parametrize("newer", [True, False])
+def test_an_update_hands_the_same_process_to_the_launcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: bool
+) -> None:
+    from tests.unit.test_cli import init, run
+
+    init(tmp_path)
+    folder = tmp_path / "service" / f.NUM
+    folder.mkdir(parents=True)
+    config = folder / "service.json"
+    config.write_text("{}")
+    monkeypatch.setenv("TURBO_NOTIFY_API_KEY", KEY)
+    monkeypatch.setattr("tn_assist.runner.run_forever", lambda *a, **k: newer)
+    replaced: list[list[str]] = []
+    monkeypatch.setattr("os.execv", lambda path, argv: replaced.append(argv))
+    code, out = run(tmp_path, "run", "--harness", "codex", "--service", str(config))
+    assert code == 0 and out["for_update"] is newer
+    expected = [[sys.executable, str(folder / "launcher.py"), str(config)]] if newer else []
+    assert replaced == expected

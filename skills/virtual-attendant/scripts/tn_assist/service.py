@@ -1,8 +1,8 @@
 """The attendant as a service of the person's own user account (spec 2026-11-29, D1 to D5).
 
 A launch agent on macOS, a user unit on Linux. The service runs a launcher kept in the data
-folder, which starts the newest installed copy of the skill; the running attendant ends when a
-newer copy appears, and the service starts it again. The API key lives in a file only its owner
+folder, which starts the newest installed copy of the skill; when a newer copy appears the running
+attendant hands its process back to the launcher, which starts it at once. The API key lives in a file only its owner
 can read, outside the workspace (which export and migration copy), and is never written to the
 service definition or to a log.
 """
