@@ -82,10 +82,11 @@ def read_lines_at(path: Path) -> list[Line]:
     overrides: dict[str, str | None] = {
         str(r["for"]): r.get("text") for r in rows if r.get("kind") == "text"
     }
+    withdrawn = {str(r["for"]) for r in rows if r.get("kind") == "undelivered"}
     lines: list[Line] = []
     for row in rows:
         kind = row.get("kind")
-        if kind == "text":
+        if kind in ("text", "undelivered") or str(row.get("id")) in withdrawn:
             continue
         if kind == "gap":
             lines.append(
@@ -145,6 +146,14 @@ def append_line(
 def set_text_at(path: Path, event_id: str, text: str | None) -> None:
     append_jsonl_once(
         path, {"id": f"text-{event_id}", "kind": "text", "for": event_id, "text": text}
+    )
+
+
+def withdraw_line(ws: Workspace, key: ContactKey, event_id: str) -> None:
+    """A message that never reached the customer is not part of the conversation."""
+    append_jsonl_once(
+        _transcript(ws, key),
+        {"id": f"undelivered-{event_id}", "kind": "undelivered", "for": event_id},
     )
 
 

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
+from tn_assist.apply import drop_drafts_for
 from tn_assist.config import admin_numbers, load_config
 from tn_assist.events import (
     Event,
@@ -199,6 +200,7 @@ def ingest(ws: Workspace, events: Sequence[Event], now: datetime) -> IngestResul
                     thread_path(ws, "contact", key), _line(event, "attendant_native", "out")
                 )
                 mark_takeover(ws, key, now_iso)
+                drop_drafts_for(ws, str(key))  # an older draft must not talk over the person
                 drop_outbox_for(
                     ws, str(key)
                 )  # a person answered: a queued bot reply must not follow

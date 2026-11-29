@@ -26,8 +26,8 @@ CONSOLE_STRINGS: dict[str, dict[str, str]] = {
         "en": "/digest: summary of the conversations",
     },
     "help_resume": {
-        "pt": "/retomar [n ou número]: devolve a conversa ao assistente",
-        "en": "/resume [n or number]: hands the conversation back to the assistant",
+        "pt": "/retomar <n ou número> (ou /encerrar): devolve ao assistente; aceita vários. /retomar todos (administradores): todos que esperam uma pessoa",
+        "en": "/resume <n or number> (or /close): hands back to the assistant; takes several. /resume all (admins): everyone waiting for a person",
     },
     "help_takeover": {
         "pt": "/assumir <n ou número>: uma pessoa assume a conversa",
@@ -127,18 +127,99 @@ CONSOLE_STRINGS: dict[str, dict[str, str]] = {
         "pt": "Pronto, {name} volta a ser atendido pelo assistente.",
         "en": "Done, {name} is back with the assistant.",
     },
-    "resume_all_done": {
-        "pt": "O assistente voltou a responder a todos.",
-        "en": "The assistant is answering everyone again.",
+    "resume_all_unpaused": {
+        "pt": "A pausa geral foi desfeita.",
+        "en": "The global pause was lifted.",
     },
+    "resume_all_back": {"pt": "Voltaram ao assistente:", "en": "Back with the assistant:"},
+    "resume_all_next": {
+        "pt": "Ele responde a partir da próxima mensagem de cada conversa.",
+        "en": "It answers from the next message of each conversation.",
+    },
+    "resume_all_nobody": {
+        "pt": "Ninguém esperava uma pessoa.",
+        "en": "Nobody was waiting for a person.",
+    },
+    "resume_all_stays": {"pt": "Continuam parados:", "en": "Still stopped:"},
+    "resumed_line": {"pt": "- {name} ({number})", "en": "- {name} ({number})"},
+    "stays_line": {"pt": "- {name} ({number}): {reason}", "en": "- {name} ({number}): {reason}"},
+    "resume_one_hint": {
+        "pt": "Para devolver um deles, envie /retomar <número>.",
+        "en": "To hand one of them back, send /resume <number>.",
+    },
+    "resume_alone": {
+        "pt": "{name} pediu para não receber mensagens e continua assim. Se for o caso, peça só essa conversa: /retomar {number}",
+        "en": "{name} asked not to receive messages and stays that way. If you must, ask for that conversation alone: /resume {number}",
+    },
+    "resume_nothing_changed": {
+        "pt": 'Nada foi alterado: não resolvi "{target}".',
+        "en": 'Nothing changed: I could not resolve "{target}".',
+    },
+    "resume_all_extra": {
+        "pt": "Nada foi alterado: /retomar todos não aceita outras palavras. Envie só /retomar todos, ou os números que quer devolver.",
+        "en": "Nothing changed: /resume all takes no other words. Send only /resume all, or the numbers to hand back.",
+    },
+    "resume_still_paused": {
+        "pt": "A pausa geral continua: o assistente não responde ninguém até um administrador enviar /retomar todos.",
+        "en": "The global pause is still on: the assistant answers nobody until an admin sends /resume all.",
+    },
+    "unanswered_count": {"pt": "{count} sem resposta", "en": "{count} unanswered"},
+    "unanswered_hint": {
+        "pt": "Para responder o que ficou, peça aqui, por exemplo: responda o {number}",
+        "en": "To answer what was left, ask here, for example: reply to {number}",
+    },
+    "room_contacts": {
+        "pt": "Contatos no ciclo: {used} de {limit} usados. Cada administrador avisado conta como um contato.",
+        "en": "Contacts this cycle: {used} of {limit} used. Each admin who gets a notice counts as one contact.",
+    },
+    "room_messages": {
+        "pt": "Mensagens no ciclo: {used} de {limit} usadas.",
+        "en": "Messages this cycle: {used} of {limit} used.",
+    },
+    "room_resets": {"pt": "Recomeça em {day}.", "en": "Starts again on {day}."},
+    "draft_stale": {
+        "pt": "Não enviei o rascunho #{n}: {name} escreveu depois que ele foi feito. Peça um novo: responda o {number}",
+        "en": "I did not send draft #{n}: {name} wrote after it was made. Ask for a new one: reply to {number}",
+    },
+    "draft_closes": {
+        "pt": "Ao enviar, a conversa volta ao assistente.",
+        "en": "Sending it hands the conversation back to the assistant.",
+    },
+    "send_closed": {
+        "pt": "A conversa voltou ao assistente.",
+        "en": "The conversation is back with the assistant.",
+    },
+    "draft_refused": {
+        "pt": "Não criei o rascunho para {number}: {why}.",
+        "en": "I did not create the draft for {number}: {why}.",
+    },
+    "draft_unknown": {
+        "pt": "essa pessoa não escreveu para o número",
+        "en": "that person has not written to the number",
+    },
+    "draft_team": {"pt": "é alguém da equipe", "en": "it is someone from the team"},
+    "list_more": {"pt": "e mais {count}", "en": "and {count} more"},
+    "queue_hint": {
+        "pt": "Para encerrar e devolver ao assistente: /retomar 1 (vários: /retomar 1 2).",
+        "en": "To close and hand back to the assistant: /resume 1 (several: /resume 1 2).",
+    },
+    "queue_hint_all": {
+        "pt": "/retomar todos devolve todos que esperam uma pessoa.",
+        "en": "/resume all hands back everyone waiting for a person.",
+    },
+    "why_takeover": {"pt": "uma pessoa assumiu", "en": "a person took over"},
+    "why_paused_by_admin": {"pt": "um administrador pausou", "en": "an admin paused it"},
+    "why_paused": {"pt": "pausado", "en": "paused"},
+    "why_handoff": {"pt": "espera uma pessoa", "en": "waiting for a person"},
+    "why_opted_out": {"pt": "pediu para não receber mensagens", "en": "asked to stop"},
     "resume_need_queue": {
         "pt": "Envie /fila para ver as posições e depois /retomar <posição>.",
         "en": "Send /queue to see the positions, then /resume <position>.",
     },
     "resume_nobody": {"pt": "Ninguém para retomar agora.", "en": "Nobody to resume now."},
     "takeover_done": {
-        "pt": "{name} fica com uma pessoa. O assistente não responde mais a essa conversa até /retomar.",
-        "en": "{name} stays with a person. The assistant stops answering this chat until /resume.",
+        "pt": "{name} fica com uma pessoa. O assistente não responde mais a essa conversa até /retomar {number}.",
+        "en": "{name} stays with a person. The assistant stops answering this chat until /resume {number}.",
     },
     "not_found": {
         "pt": "Não encontrei esse cliente. Use o número com DDD ou parte do nome.",
@@ -247,8 +328,8 @@ CONSOLE_STRINGS: dict[str, dict[str, str]] = {
         "en": "The assistant stopped answering. To bring it back, send /resume all.",
     },
     "paused_one": {
-        "pt": "{name} está pausado. Para voltar, envie /retomar.",
-        "en": "{name} is paused. To bring it back, send /resume.",
+        "pt": "{name} está pausado. Para voltar, envie /retomar {number}.",
+        "en": "{name} is paused. To bring it back, send /resume {number}.",
     },
     "forgotten": {
         "pt": (

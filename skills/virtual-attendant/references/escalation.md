@@ -2,7 +2,7 @@
 
 ## When the assistant escalates
 
-The knowledge does not answer a question about a price, stock, a deadline, a promise, a commitment or a policy, the customer asks for a person, is upset or hostile, asks something outside the business, brings up a payment problem, a refund or exchange, a complaint or a legal matter (or asks the assistant to promise or confirm something in writing), two replies in a row did not get the customer closer to what they need, or the message is a file with no text that cannot be read. The decision carries `escalate`; the helper does the rest:
+The knowledge does not answer a question about a price, stock, a deadline, a promise, a commitment or a policy of something the business does, the customer asks for a person, is upset or hostile, the customer insists on something unrelated to the business after you said what the business does, brings up a payment problem, a refund or exchange, a complaint or a legal matter (or asks the assistant to promise or confirm something in writing), two replies in a row did not get the customer closer to what they need, or the message is a file with no text that cannot be read. The decision carries `escalate`; the helper does the rest:
 
 - the customer gets one message saying a person will continue (in their language, from the decision or a default);
 - the assistant stops answering that customer (state `handoff`);
@@ -10,6 +10,10 @@ The knowledge does not answer a question about a price, stock, a deadline, a pro
 - after four hours without action, one reminder.
 
 ## When it says nothing
+
+A message plainly unrelated to what the business does (a wrong number, a service of another kind, an unexpected story or offer) is answered by the assistant itself: what the business does, that this is not something it handles, and whether it can help with the business. A person is called only if the customer insists. Something within the business that the knowledge does not answer still goes to a person.
+
+A message that is only a link, or advertising or forwarded content that asks nothing, is not handed over at first: the assistant asks once how it can help, and calls a person if the next message still asks nothing the business handles.
 
 A customer whose new message only closes the conversation (a thank you, an "ok", a thumbs up) is not answered and is not handed to a person: the assistant stays active for their next message. The decision carries `no_reply_needed` for that, and the helper checks the customer's words before it agrees ([contact-turn.md](contact-turn.md)). A `reply` of null without the flag still hands the customer over, and so does the flag on a message that is more than a thanks.
 
@@ -23,7 +27,7 @@ If `auto_resume_after_minutes` is set in `memory-policy.json` (off by default, m
 
 ## Who can resume
 
-An administrator (`/retomar` from their number) or an attendant (`/retomar` in the number's chat with itself). Never the customer, never you. Resume by the position shown in `/fila` or by the customer's number.
+An administrator (`/retomar` from their number) or an attendant (`/retomar` in the number's chat with itself). Never the customer, never you. Resume by the position shown in `/fila` or by the customer's number, one or several at once; `/retomar todos` (administrators) gives back everyone waiting for a person. In English the commands are `/resume`, `/close`, `/queue` and `/resume all` ([admin-console.md](admin-console.md)). The reminder is sent only while the conversation still waits: not after a person takes it or it is paused.
 
 ## Customers who asked to stop
 
@@ -35,4 +39,4 @@ Two near-identical long messages in a row from the same number look like an auto
 
 ## Plan and quota refusals
 
-If the platform refuses a send for quota, plan or connection reasons, do not retry. `tn_assist report-failure` tells the administrators once per cause and billing cycle.
+If the platform refuses a send for quota, plan or connection reasons, do not retry. An answer to a customer that will never be delivered is not counted as said: the conversation waits for a person and the notice names the customer and the cause (the runner does it; in a session run `tn_assist undelivered`, [tick.md](tick.md)). `tn_assist report-failure` tells the administrators once per cause and billing cycle about the other refusals.

@@ -246,7 +246,7 @@ def test_a_failing_model_is_retried_and_then_the_customer_goes_to_a_person(tmp_p
     assert states[:5] == [ContactState.ACTIVE] * 5
     assert states[5] is ContactState.HANDOFF  # then a person, with no further model call
     assert len(harness.children) == 5
-    assert any("automatic answer failed" in s[2] for s in api.sends)
+    assert any("a resposta automática falhou" in s[2] for s in api.sends)
 
 
 def test_a_garbled_answer_is_retried_not_sent(tmp_path: Path) -> None:
@@ -772,11 +772,13 @@ def test_a_quota_429_is_a_quota_problem_not_pacing(tmp_path: Path) -> None:
     assert api.replies == [] and any("messages_quota_exceeded" in s[2] for s in api.sends)
 
 
-def test_other_client_errors_are_dropped_without_a_notice(tmp_path: Path) -> None:
+def test_other_client_errors_hand_the_customer_to_a_person(tmp_path: Path) -> None:
     ws, cfg, api, e = _one_reply(tmp_path)
     api.errors = [ApiError(404, "message_not_found")]
     cycle(cfg, api, FakeHarness('{"reply": "Olá!"}'), T0 + timedelta(minutes=1))
-    assert api.replies == [] and api.sends == []
+    assert api.replies == []  # nothing is retried or invented
+    assert load_state(ws, ANA).state is ContactState.HANDOFF  # a person learns who got nothing
+    assert any("message_not_found" in text and f.ANA in text for _, _, text, _ in api.sends)
     assert not list((ws.root / "outbox").glob("*.json"))
 
 

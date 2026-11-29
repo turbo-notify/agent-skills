@@ -68,6 +68,9 @@ class FakeApi:
         self.sent: list[Sent] = []
         self._counter = itertools.count(1)
 
+    def quota(self, number_ref: str) -> None:
+        return None  # the evaluation never asks about the account
+
     def inbound(self, sender: str, name: str, text: str, *, at: datetime, connected: str) -> str:
         """A customer's message as the platform reports it: a 50 character preview only."""
         message_id = "msg_" + format(next(self._counter), "032x")

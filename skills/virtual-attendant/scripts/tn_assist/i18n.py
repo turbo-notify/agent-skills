@@ -98,17 +98,17 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": (
             "Uma pessoa precisa assumir o atendimento de {name} ({number}).\n"
             "Motivo: {reason}\nResumo: {summary}\nÚltima mensagem: {last}\n"
-            "Para devolver ao assistente depois, envie /retomar."
+            "Para encerrar e devolver ao assistente, envie /retomar {number}."
         ),
         "en": (
             "A person needs to take over {name} ({number}).\n"
             "Reason: {reason}\nSummary: {summary}\nLast message: {last}\n"
-            "To hand it back to the assistant later, send /resume."
+            "To close it and hand it back to the assistant, send /resume {number}."
         ),
     },
     "escalation_reminder": {
-        "pt": "Lembrete: {name} ({number}) espera uma pessoa há {hours} horas.",
-        "en": "Reminder: {name} ({number}) has been waiting for a person for {hours} hours.",
+        "pt": "Lembrete: {name} ({number}) espera uma pessoa há {hours} horas.\nPara encerrar, envie /retomar {number}.",
+        "en": "Reminder: {name} ({number}) has been waiting for a person for {hours} hours.\nTo close it, send /resume {number}.",
     },
     "auto_resumed": {
         "pt": "O atendimento de {name} ({number}) voltou para o atendente virtual: nenhuma pessoa escreveu há {minutes} minutos.",
@@ -117,9 +117,11 @@ STRINGS: dict[str, dict[str, str]] = {
     "contact_paused": {
         "pt": (
             "Pausei o atendimento de {number}. Motivo: {reason}. "
-            "Para voltar a responder, envie /retomar."
+            "Para voltar a responder, envie /retomar {number}."
         ),
-        "en": ("I paused {number}. Reason: {reason}. To start answering again, send /resume."),
+        "en": (
+            "I paused {number}. Reason: {reason}. To start answering again, send /resume {number}."
+        ),
     },
     "send_failure_notice": {
         "pt": "Não consegui enviar mensagens: {cause}. Tentar de novo agora não adianta.",
@@ -171,6 +173,18 @@ STRINGS: dict[str, dict[str, str]] = {
     "reason_decision_unreadable": {
         "pt": "a resposta do assistente não pôde ser lida duas vezes seguidas",
         "en": "the assistant's answer could not be read twice in a row",
+    },
+    "reason_not_delivered": {
+        "pt": "a resposta não foi entregue: {cause}",
+        "en": "the answer was not delivered: {cause}",
+    },
+    "not_delivered_notice": {
+        "pt": "A mensagem para {name} ({number}) não foi entregue: {cause}.",
+        "en": "The message to {name} ({number}) was not delivered: {cause}.",
+    },
+    "reason_automatic_failed": {
+        "pt": "a resposta automática falhou",
+        "en": "the automatic answer failed",
     },
     "reason_empty_decision": {
         "pt": "o assistente não soube como responder",

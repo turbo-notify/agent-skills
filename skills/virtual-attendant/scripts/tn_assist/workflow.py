@@ -6,6 +6,7 @@ actions back, or runs a console item and gets the answers to the commands in it.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -29,8 +30,11 @@ from tn_assist.memory import (
     read_lines_at,
 )
 from tn_assist.paths import ContactKey, Workspace
+from tn_assist.proposals import keep_drafts
 from tn_assist.queue import WorkItem, complete, enqueue, mark_handled
 from tn_assist.threads import thread_path
+
+MESSAGE_LIMIT = 4000
 
 
 def _lang(ws: Workspace) -> Lang:
@@ -47,6 +51,22 @@ def queue_compaction(ws: Workspace, item: WorkItem, now: datetime) -> None:
         if chunk:
             ids = (chunk[0].event_id, chunk[-1].event_id)
             enqueue(ws, WorkItem.new("compaction", item.contact, ids, now))
+
+
+def _holds(reply: str, command: str) -> bool:
+    """The answer already shows this exact command, not a longer one that starts the same way."""
+    return re.search(re.escape(command) + r"(?!\w|[ ,]*\d)", reply) is not None
+
+
+def _joined(parts: list[str]) -> list[str]:
+    """As few WhatsApp messages as the length limit allows."""
+    messages: list[str] = []
+    for part in parts:
+        if messages and len(messages[-1]) + len(part) + 2 <= MESSAGE_LIMIT:
+            messages[-1] = f"{messages[-1]}\n\n{part}"
+        else:
+            messages.append(part)
+    return messages
 
 
 def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) -> list[Action]:
@@ -68,6 +88,7 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
         )
         actor = item.contact or "self"
         to = actor if item.kind == "admin" else "self"
+        reply = decision.reply
         if decision.command:
             # The model read text written by customers. It may only run what changes nothing;
             # anything else goes back to the person as a command they must send themselves.
@@ -76,10 +97,11 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
                 if is_read_only(cmd):
                     result = run_command(ws, console_role, actor, cmd, now)
                     actions += [Say(to, result.text), *result.actions]
-                else:
-                    actions.append(Say(to, t("suggest_command", _lang(ws), command=cmd.raw)))
-        if decision.reply:
-            actions.append(Say(to, decision.reply))
+                elif not (reply and _holds(reply, cmd.raw)):
+                    hint = t("suggest_command", _lang(ws), command=cmd.raw)
+                    reply = f"{reply}\n{hint}" if reply else hint
+        drafts = keep_drafts(ws, decision.drafts, item.id, now, _lang(ws))
+        actions += [Say(to, text) for text in _joined([reply, *drafts] if reply else drafts)]
     complete(ws, item.id)
     return actions
 

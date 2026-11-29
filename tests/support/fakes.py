@@ -24,6 +24,7 @@ class FakeApi:
         self.reply_error: ApiError | None = None  # every reply fails with this, until cleared
         self.reject_quote: ApiError | None = None  # a send that carries a quote fails with this
         self.event_calls = 0
+        self.room: object = None  # what the quota endpoints answer
 
     def add(self, *raw: dict[str, Any]) -> None:
         self.stream += list(reversed(parse_events(f.payload(*raw))))  # payload is newest first
@@ -45,6 +46,9 @@ class FakeApi:
 
     def message_text(self, number_ref: str, message_id: str) -> str | None:
         return self.texts.get(message_id)  # unknown ids are unreadable: the preview stays
+
+    def quota(self, number_ref: str) -> object:
+        return self.room
 
     def _maybe_fail(self) -> None:
         if self.errors:

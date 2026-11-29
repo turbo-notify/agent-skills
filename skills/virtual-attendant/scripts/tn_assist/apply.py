@@ -28,6 +28,7 @@ from tn_assist.memory import (
     Policy,
     append_line,
     read_lines,
+    withdraw_line,
     write_episode,
 )
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
@@ -52,7 +53,14 @@ _CONTACT_KEYS = frozenset(
     {"reply", "facts", "escalate", "language", "state", "quote", "no_reply_needed"}
 )
 _MESSAGE_ID = re.compile(r"^msg_[0-9a-f]{32}$")
-_CONSOLE_KEYS = frozenset({"reply", "command"})
+_CONSOLE_KEYS = frozenset({"reply", "command", "drafts"})
+#: A draft is a chat message a person reads whole before sending it.
+MAX_DRAFT_CHARS = 1500
+MAX_DRAFTS = 5
+_BAD_DRAFT = (
+    f'"drafts" must be a list of at most {MAX_DRAFTS} objects with exactly "to" (the number) and '
+    f'"text" (1 to {MAX_DRAFT_CHARS} characters)'
+)
 _URGENCY = ("low", "normal", "high")
 _BAD_FACT = (
     'a fact had a "key" that is not lowercase letters, digits and underscores, '
@@ -89,6 +97,14 @@ class DecisionFact:
 
 
 @dataclass(frozen=True)
+class ProposedDraft:
+    """A message the console model wrote for a customer. Only a person sends it."""
+
+    to: str
+    text: str
+
+
+@dataclass(frozen=True)
 class Decision:
     reply: str | None = None
     facts: tuple[DecisionFact, ...] = ()
@@ -97,6 +113,7 @@ class Decision:
     state: str | None = None
     command: str | None = None
     quote: str | None = None
+    drafts: tuple[ProposedDraft, ...] = ()
     #: The model says the customer only closed the conversation. Honoured only behind
     #: ``closing.closes_conversation``; without it, a reply of null still hands the customer over.
     no_reply_needed: bool = False
@@ -193,6 +210,24 @@ def _language(value: Any) -> str | None:
     return _LANGUAGE_NAMES.get(word[0].strip(".,;:()") if word else "")
 
 
+def _proposed_drafts(raw: Any) -> tuple[ProposedDraft, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or len(raw) > MAX_DRAFTS:
+        raise InvalidDecision(_BAD_DRAFT)
+    drafts = []
+    for entry in raw:
+        if not isinstance(entry, dict) or set(entry) != {"to", "text"}:
+            raise InvalidDecision(_BAD_DRAFT)
+        to, text = entry["to"], entry["text"]
+        if not isinstance(to, str) or not isinstance(text, str):
+            raise InvalidDecision(_BAD_DRAFT)
+        if not text.strip() or len(text) > MAX_DRAFT_CHARS or len(to) > 40:
+            raise InvalidDecision(_BAD_DRAFT)
+        drafts.append(ProposedDraft(to, text.strip()))
+    return tuple(drafts)
+
+
 def parse_decision(role: Role, raw: str) -> Decision:
     data = _extract_json(raw)
     if not isinstance(data, dict):
@@ -207,7 +242,11 @@ def parse_decision(role: Role, raw: str) -> Decision:
         )
     reply = _text(data.get("reply"), "reply", MAX_REPLY_CHARS)
     if role != "contact":
-        return Decision(reply=reply, command=_text(data.get("command"), "command", 500))
+        return Decision(
+            reply=reply,
+            command=_text(data.get("command"), "command", 500),
+            drafts=_proposed_drafts(data.get("drafts")),
+        )
     facts_raw = data.get("facts", [])
     if not isinstance(facts_raw, list):
         raise InvalidDecision('"facts" must be a list')
@@ -320,6 +359,8 @@ def _add_draft(
     now: datetime,
     *,
     blocked: bool = False,
+    closes: bool = False,
+    after: str | None = None,
 ) -> Draft:
     data = read_json(_drafts_path(ws), {})
     data = data if isinstance(data, dict) else {}
@@ -334,10 +375,39 @@ def _add_draft(
             "quote_message_id": quote_message_id,
             "created_at": utc_iso(now),
             "blocked": blocked,
+            "closes": closes,
+            "after": after,
         }
     )
     write_json_atomic(_drafts_path(ws), {"next": number + 1, "drafts": drafts})
     return Draft(number, contact, text, event_id, quote_message_id)
+
+
+def drop_console_drafts(ws: Workspace, contact: str) -> None:
+    """A console draft was written for one moment of a conversation and does not outlive it."""
+    data = read_json(_drafts_path(ws), {})
+    if isinstance(data, dict) and data.get("drafts"):
+        data["drafts"] = [
+            d for d in data["drafts"] if not (d.get("contact") == contact and d.get("closes"))
+        ]
+        write_json_atomic(_drafts_path(ws), data)
+
+
+def last_customer_message(ws: Workspace, key: ContactKey) -> str | None:
+    """The id of the newest thing the customer wrote."""
+    lines = [ln for ln in read_lines(ws, key) if ln.role == "contact" and ln.kind == "message"]
+    return lines[-1].event_id if lines else None
+
+
+def add_console_draft(
+    ws: Workspace, key: ContactKey, text: str, event_id: str, now: datetime
+) -> Draft:
+    """The draft a person asked the console for. It replaces an older one of the same customer,
+    and sending it closes a conversation that waits for a person."""
+    drop_drafts_for(ws, str(key))
+    return _add_draft(
+        ws, str(key), text, event_id, None, now, closes=True, after=last_customer_message(ws, key)
+    )
 
 
 def pop_draft(ws: Workspace, number: int) -> dict[str, Any] | None:
@@ -427,6 +497,7 @@ def resume_contact(
         since=utc_iso(now),
     )
     save_state(ws, key, record)
+    drop_console_drafts(ws, str(key))
     path = _escalation_path(ws, key)
     if path.exists():
         path.unlink()
@@ -467,6 +538,7 @@ def _open_escalation(
     ws: Workspace, key: ContactKey, esc: Escalation, now: datetime, record: Any
 ) -> list[Action]:
     lang = _lang(ws)
+    drop_console_drafts(ws, str(key))
     save_state(
         ws, key, replace(record, state=ContactState.HANDOFF, reason="escalated", since=utc_iso(now))
     )
@@ -492,6 +564,32 @@ def _open_escalation(
             last=_last_inbound(ws, key),
         )
     )
+
+
+def hand_over_undelivered(
+    ws: Workspace, contact: str, message_key: str, cause: str, now: datetime
+) -> list[Action]:
+    """An answer the platform will never deliver: it was not said, and a person has to know who
+    got nothing. A customer who asked to stop keeps that state."""
+    key = ContactKey.parse(contact)
+    withdraw_line(ws, key, f"reply-{message_key}")
+    record = load_state(ws, key)
+    lang = _lang(ws)
+    known = f"cause_{cause}"
+    shown = f"{t(known, lang)} ({cause})" if known in STRINGS else cause
+    name = _display_name(ws, key)
+    told = _notices(t("not_delivered_notice", lang, name=name, number=str(key), cause=shown))
+    if record.state in (ContactState.PAUSED, ContactState.DO_NOT_CONTACT):
+        return told
+    reason = t("reason_not_delivered", lang, cause=shown)
+    row = read_json(_escalation_path(ws, key), None)
+    if record.state is ContactState.HANDOFF and isinstance(row, dict):
+        # why the person is needed matters more than the message that did not arrive
+        if reason not in str(row.get("reason", "")):
+            row["reason"] = f"{row.get('reason', '')} ({reason})"
+            write_json_atomic(_escalation_path(ws, key), row)
+        return told
+    return _open_escalation(ws, key, Escalation(reason, "", "high"), now, record)
 
 
 def due_auto_resumes(ws: Workspace, now: datetime) -> list[Action]:
@@ -548,6 +646,8 @@ def due_reminders(ws: Workspace, now: datetime) -> list[Action]:
         waited = now - parse_iso(row["opened_at"])
         if waited >= timedelta(hours=policy.handoff_reminder_hours):
             key = ContactKey.parse(row["contact"])
+            if load_state(ws, key).state is not ContactState.HANDOFF:
+                continue  # a person already took it, or it was paused
             row["last_reminder_at"] = utc_iso(now)
             write_json_atomic(_escalation_path(ws, key), row)
             actions += _notices(

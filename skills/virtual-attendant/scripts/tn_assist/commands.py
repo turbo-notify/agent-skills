@@ -35,6 +35,8 @@ _ALIASES: dict[str, str] = {
     "digest": "digest",
     "retomar": "resume",
     "resume": "resume",
+    "encerrar": "resume",
+    "close": "resume",
     "assumir": "takeover",
     "takeover": "takeover",
     "cliente": "contact",

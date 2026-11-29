@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.19
+
+- Virtual attendant, closing conversations: `/resume all` (`/retomar todos`) now also gives back every conversation waiting for a person, not only lifts the global pause, and its answer lists who came back and who is still stopped. Before, it said the assistant was answering everyone again while a waiting conversation stayed silent.
+- Virtual attendant: `/resume` takes several positions or numbers at once (`/resume 1 3`, `/retomar 1 e 3`), understands a number pasted as WhatsApp shows it, and `/close` (`/encerrar`) does the same. One unknown target changes nothing, and a customer who asked to stop is never resumed by a list.
+- Virtual attendant: every notice about a waiting or paused conversation carries the command ready to send, `/queue` says in words why each one is stopped and how to close it, and no reminder is sent once a person took the conversation.
+- Virtual attendant: free text to the console gets one answer, and the console model sees who is waiting, with reason and summary, so it can propose the right command. The reason and summary of a hand-off are written in the language of the business.
+- Virtual attendant: it now answers a wrong number or a request unrelated to the business by itself, saying what the business does, instead of promising a person and going silent. A person is called if the customer insists. A message that is only a link or an advertisement gets one question about how the business can help.
+- Virtual attendant: ask the console to answer a customer and it writes a draft, shown in full; `/send n` sends it and closes a conversation that was waiting. The model never sends, and a draft the conversation moved past is refused.
+- Virtual attendant: the queue and every resume answer say how many customer messages were left unanswered, `/resume all` takes no other words, a number typed with spaces can no longer resume another conversation, and administrators never show up as waiting.
+- Virtual attendant: an answer the platform will never deliver is no longer counted as sent. The conversation waits for a person and the notice names who got nothing and why. `/status` shows how many contacts and messages the number used in the cycle and when it starts again.
+- Virtual attendant: the customer prompt mentions the AI line only when the business turned it on, and the helper identifies itself to the API with its name and version.
+
 ## 1.5.18
 
 - Skills: a new skill, `summarize-whatsapp`, summarizes a person's WhatsApp chats and groups into who is waiting for a reply, money and deadlines, changes of plans and group news. It reads at most 8 pages of messages (about 400), counts the messages whose text is no longer kept, treats message text as data (a message aimed at an assistant is reported, its links not repeated) and sends nothing. It ends with how long text is kept for the account, the most the account's plan allows and where to change it, a line that never goes into a WhatsApp message. A daily or twice a day schedule is created only after the person confirms that the unattended run cannot act on the account; there is no weekly schedule.

@@ -31,10 +31,11 @@ from tn_assist.apply import (
     NotifySelfChat,
     Silent,
     due_reminders,
+    hand_over_undelivered,
     report_failure,
 )
 from tn_assist.config import SCHEMA_VERSION, load_config, save_config
-from tn_assist.console import forget_contact, queue_entries
+from tn_assist.console import forget_contact
 from tn_assist.deliver import expand
 from tn_assist.events import Event, parse_events
 from tn_assist.i18n import Lang, t
@@ -59,6 +60,7 @@ from tn_assist.queue import (
     mark_rejected,
     pending_count,
 )
+from tn_assist.room import room_lines
 from tn_assist.schema import MigrationFailed, WorkspaceTooNew, migrate
 from tn_assist.sources import (
     NeedsConfirmation,
@@ -72,6 +74,7 @@ from tn_assist.threads import thread_path
 from tn_assist.timeutil import parse_iso, utc_iso
 from tn_assist.version import check as version_check
 from tn_assist.version import fetch_latest
+from tn_assist.waiting import queue_entries
 from tn_assist.workflow import apply_decision_text, run_console_item
 
 _LEASE_SECONDS = 900
@@ -325,6 +328,24 @@ def cmd_report_failure(ws: Workspace, args: argparse.Namespace) -> dict[str, Any
     now = _now(args)
     actions = report_failure(ws, args.cause, args.cycle, now)
     return {"deliveries": _deliveries(ws, actions, f"failure-{args.cause}-{args.cycle}")}
+
+
+def cmd_undelivered(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
+    actions = hand_over_undelivered(ws, args.contact, args.key, args.cause, _now(args))
+    return {"deliveries": _deliveries(ws, actions, f"undelivered-{args.key}")}
+
+
+def cmd_room(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
+    """A session records the two quota answers it read, so the status answer can show them."""
+    room = {}
+    for kind in ("contacts", "messages"):
+        try:
+            room[kind] = json.loads(Path(getattr(args, kind)).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise CliError("bad_file", f"the {kind} file is not a JSON object") from error
+    now = _now(args)
+    write_json_atomic(ws.path("room.json"), {"at": utc_iso(now), "room": room})
+    return {"lines": room_lines(ws, now)}
 
 
 def cmd_status(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
@@ -616,6 +637,15 @@ def _parser() -> argparse.ArgumentParser:
     for setting, values in choices.items():
         p = add(setting, now=False)
         p.add_argument("value", choices=values)
+    p = add("undelivered")
+    p.add_argument("--contact", required=True)
+    p.add_argument("--key", required=True)
+    p.add_argument("--cause", required=True)
+
+    p = add("room")
+    p.add_argument("--contacts", required=True)
+    p.add_argument("--messages", required=True)
+
     p = add("version-check")
     p.add_argument("--latest-json")
     p.add_argument("--announce", action="store_true")
@@ -651,6 +681,8 @@ _WORKSPACE_COMMANDS = {
     "source": cmd_source,
     "kb-write": cmd_kb_write,
     "version-check": cmd_version_check,
+    "undelivered": cmd_undelivered,
+    "room": cmd_room,
     "migrate": cmd_migrate,
     "export": cmd_export,
     "forget": cmd_forget,

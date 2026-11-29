@@ -116,7 +116,10 @@ D6_IN_THE_PACK = {
     ),
     "the contact asks for a person": "the customer asks for a person",
     "sentiment is hostile": "the customer is upset or hostile",
-    "the request is outside the business": "the request is outside the business",
+    "the customer insists on something outside the business": (
+        "the customer insists on something unrelated to the business after you said what the "
+        "business does"
+    ),
     "a payment, refund or legal topic appears": (
         "a payment problem, a refund or exchange, a complaint or a legal matter comes up"
     ),
@@ -155,7 +158,7 @@ def test_the_references_say_the_same_as_the_contract(tmp_path: Path) -> None:
     for needle in (
         "asks for a person",
         "upset or hostile",
-        "outside the business",
+        "unrelated to the business",
         "a payment problem, a refund or exchange, a complaint or a legal matter",
         "promise or confirm something in writing",
         "two replies in a row",

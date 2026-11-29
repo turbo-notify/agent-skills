@@ -32,6 +32,7 @@ from tn_assist.apply import (
     Say,
     Silent,
     due_reminders,
+    hand_over_undelivered,
     report_failure,
 )
 from tn_assist.config import load_config
@@ -75,6 +76,9 @@ RETRY_DELAY_CAP_S = 7200
 LEASE_SECONDS = 900
 
 
+USER_AGENT = f"turbo-notify-agent-skills/{__version__}"
+
+
 class ApiError(Exception):
     def __init__(self, status: int, code: str = "", retry_after: int | None = None) -> None:
         super().__init__(f"{status} {code}".strip())
@@ -98,6 +102,7 @@ QUOTA_CODES = frozenset(
 PACING_WAIT_CAP_S = 15
 PACING_RETRIES = 3
 HELD_DELAY_S = 3600
+ROOM_EVERY_S = 1800
 OUTBOX_MAX_AGE_S = 6 * 3600
 
 
@@ -124,6 +129,7 @@ def classify(error: ApiError) -> str:
 class Api(Protocol):
     def events(self, params: dict[str, str]) -> list[Event]: ...
     def message_text(self, number_ref: str, message_id: str) -> str | None: ...
+    def quota(self, number_ref: str) -> Any: ...
     def send(
         self, number_ref: str, to: str, text: str, key: str, quote: str | None = None
     ) -> None: ...
@@ -141,7 +147,11 @@ class RestApi:
     def _call(
         self, method: str, path: str, body: dict[str, Any] | None = None, key: str | None = None
     ) -> Any:
-        headers = {"Authorization": f"Bearer {self._key}", "Accept": "application/json"}
+        headers = {
+            "Authorization": f"Bearer {self._key}",
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+        }
         data = None
         if body is not None:
             data = json.dumps(body).encode("utf-8")
@@ -201,6 +211,12 @@ class RestApi:
             if isinstance(transcription, dict) and isinstance(transcription.get("text"), str):
                 return str(transcription["text"])
         return ""
+
+    def quota(self, number_ref: str) -> Any:
+        return {
+            kind: self._call("GET", f"/v1/numbers/{number_ref}/{kind}/quota")
+            for kind in ("contacts", "messages")
+        }
 
     def send(self, number_ref: str, to: str, text: str, key: str, quote: str | None = None) -> None:
         body: dict[str, Any] = {"to": {"number": "+" + to}, "content": {"text": text}}
@@ -282,6 +298,31 @@ def _attempt(api: Api, number_ref: str, op: dict[str, Any]) -> None:
     api.send(number_ref, op["to"], op["text"], op["idempotency_key"], op.get("quote"))
 
 
+def _tell_undelivered(ws: Workspace, op: dict[str, Any], error: ApiError, now: datetime) -> bool:
+    """Hand a customer whose answer will never arrive to a person. False for a team notice."""
+    if not op.get("contact"):
+        return False
+    cause = error.code or str(error.status)
+    actions = hand_over_undelivered(ws, op["contact"], op["idempotency_key"], cause, now)
+    outbox_add(ws, expand(ws, actions, seed=f"undelivered-{op['idempotency_key']}"), now=now)
+    return True
+
+
+def _keep_room(ws: Workspace, api: Api, now: datetime) -> None:
+    """How much of the cycle is left, read now and then so /status can say it."""
+    path = ws.path("room.json")
+    known = read_json(path, {})
+    last = known.get("at") if isinstance(known, dict) else None
+    if last and (now - parse_iso(last)).total_seconds() < ROOM_EVERY_S:
+        return
+    try:
+        room = api.quota(ws.num_id)
+    except ApiError as error:
+        _log(ws, "room_unknown", status=error.status, code=error.code)
+        return
+    write_json_atomic(path, {"at": utc_iso(now), "room": room})
+
+
 def _execute(
     cfg: RunnerConfig,
     api: Api,
@@ -320,6 +361,8 @@ def _execute(
                     if (now - queued).total_seconds() > OUTBOX_MAX_AGE_S:
                         outbox_done(ws, op)
                         _log(ws, "delivery_expired", status=error.status, code=error.code)
+                        if _tell_undelivered(ws, op, error, now):
+                            refused += 1
                     else:
                         outbox_update(
                             ws,
@@ -341,7 +384,9 @@ def _execute(
                     continue
                 outbox_done(ws, op)
                 _log(ws, "delivery_refused", status=error.status, code=error.code)
-                if kind == "quota":
+                if _tell_undelivered(ws, op, error, now):
+                    refused += 1  # the notice names the customer and the cause
+                elif kind == "quota":
                     refused += 1
                     cause = error.code or str(error.status)
                     notices = report_failure(ws, cause, now.strftime("%Y-%m"), now)
@@ -366,6 +411,19 @@ def _hydrate(cfg: RunnerConfig, api: Api, item: WorkItem) -> None:
             text = api.message_text(ws.num_id, message_id)  # None only when the message is gone
         set_text_at(thread_path(ws, item.kind, item.contact), event_id, text)
         mark_hydrated(ws, item.id, event_id)
+
+
+def _keep_text(cfg: RunnerConfig, api: Api, item: WorkItem) -> None:
+    """The platform keeps message text for a short time only. A customer who asked to stop is
+    left alone; a failed read leaves the preview, which the console marks as possibly cut off."""
+    assert item.contact is not None
+    state = load_state(cfg.workspace, ContactKey.parse(item.contact)).state
+    if state is ContactState.DO_NOT_CONTACT:
+        return
+    try:
+        _hydrate(cfg, api, item)
+    except ApiError as error:
+        _log(cfg.workspace, "text_not_kept", status=error.status, code=error.code)
 
 
 def _role(item: WorkItem) -> Role:
@@ -403,6 +461,7 @@ def _process(
 ) -> None:
     ws = cfg.workspace
     if item.kind == "contact" and not _answerable(ws, item):
+        _keep_text(cfg, api, item)  # a person may ask the console about it later
         complete(ws, item.id)  # paused, handed off or opted out: no model, no reply
         return
     if item.kind in ("contact", "admin", "attendant"):
@@ -466,7 +525,8 @@ def _hand_over(
 
 def _give_up(cfg: RunnerConfig, item: WorkItem, now: datetime) -> None:
     """An item that keeps failing to run is handed to a person instead of looping forever."""
-    _hand_over(cfg, item, now, "automatic answer failed", tell=False)
+    lang: Lang = "en" if load_config(cfg.workspace).get("lang") == "en" else "pt"
+    _hand_over(cfg, item, now, t("reason_automatic_failed", lang), tell=False)
 
 
 def _refused(cfg: RunnerConfig, item: WorkItem, now: datetime, error: InvalidDecision) -> None:
@@ -595,6 +655,7 @@ def run_cycle(
         if not last_purge or (now - parse_iso(last_purge)).total_seconds() > 86_400:
             purge_expired(ws, now)
             write_json_atomic(ws.path("purged.json"), {"at": utc_iso(now)})
+        _keep_room(ws, api, now)
         if _execute(cfg, api, now, report, sleep):
             _execute(cfg, api, now, report, sleep)  # a refusal queued a notice; send it now
         _log(
