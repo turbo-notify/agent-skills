@@ -560,6 +560,10 @@ def cmd_run(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     update = False
     with contextlib.suppress(KeyboardInterrupt):
         update = run_forever(cfg, api, once=args.once, should_stop=should_stop)
+    if update:
+        # the same process becomes the launcher, which starts the newer copy at once
+        launch = Path(args.service).parent / "launcher.py"
+        os.execv(sys.executable, [sys.executable, str(launch), str(Path(args.service))])
     return {"stopped": True, "for_update": update}
 
 
