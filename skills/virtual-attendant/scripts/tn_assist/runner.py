@@ -212,6 +212,9 @@ class RestApi:
                 return str(transcription["text"])
         return ""
 
+    def numbers(self) -> Any:
+        return self._call("GET", "/v1/numbers")
+
     def quota(self, number_ref: str) -> Any:
         return {
             kind: self._call("GET", f"/v1/numbers/{number_ref}/{kind}/quota")
