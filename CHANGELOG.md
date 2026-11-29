@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.20
+
+- Virtual attendant, running as a service: on macOS and Linux, `tn_assist service install` makes the attendant start at login, come back when it stops and move to a newer installed version of the skill by itself. The API key stays in a file only the owner can read. `--keep-awake` is a choice on macOS.
+- Virtual attendant: `tn_assist doctor` checks the setup and says the one next step for each thing missing, in Portuguese or English. It sends nothing.
+- Virtual attendant: `tn_assist admin list`, `add` and `remove` work from the command line again.
+- Virtual attendant: a thanks with "viu", "ata" or "ah" around it no longer calls a person, and a question such as "ok viu isso" is never silenced.
+- Virtual attendant: a reply that hands the customer to a person asks them nothing, since the assistant stops answering that conversation.
+- Virtual attendant: notices name a message without text (image, audio, file) instead of showing an empty line, an undelivered notice about a stopped conversation says how to give it back, recording the account figures keeps the last good ones, and the status answer shows local times.
+- Virtual attendant: the model is told how to name what it learns about a customer, so a good answer is no longer thrown away over that name.
+- Setup and guides: they ask the administrator name and the AI notice, say that in assisted mode the customer receives nothing until someone approves, and end with the readiness check.
+
 ## 1.5.19
 
 - Virtual attendant, closing conversations: `/resume all` (`/retomar todos`) now also gives back every conversation waiting for a person, not only lifts the global pause, and its answer lists who came back and who is still stopped. Before, it said the assistant was answering everyone again while a waiting conversation stayed silent.
