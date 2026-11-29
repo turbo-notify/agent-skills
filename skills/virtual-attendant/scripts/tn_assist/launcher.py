@@ -11,11 +11,13 @@ import json
 import os
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
+#: Variables that move an agent program's folder, and its plugins with it.
+MOVED_FOLDERS = ("CLAUDE_CONFIG_DIR", "CODEX_HOME")
 #: Where the agent programs keep installed plugins, under the user's home.
 PLUGIN_CACHES = ((".claude", "plugins", "cache"), (".codex", "plugins", "cache"))
 _PACKAGE = "*/turbo-notify/*/skills/virtual-attendant/scripts/tn_assist"
@@ -43,16 +45,18 @@ def version_of(package: Path) -> tuple[int, int, int] | None:
     return major, minor, patch
 
 
-def _candidates(source: Path, home: Path) -> Iterator[Path]:
+def _candidates(source: Path, home: Path, env: Mapping[str, str]) -> Iterator[Path]:
     yield source
-    for parts in PLUGIN_CACHES:
-        yield from sorted(home.joinpath(*parts).glob(_PACKAGE))
+    caches = [home.joinpath(*parts) for parts in PLUGIN_CACHES]
+    caches += [Path(env[name], "plugins", "cache") for name in MOVED_FOLDERS if env.get(name)]
+    for cache in caches:
+        yield from sorted(cache.glob(_PACKAGE))
 
 
-def newest(source: Path, home: Path) -> Copy | None:
+def newest(source: Path, home: Path, env: Mapping[str, str] | None = None) -> Copy | None:
     """The highest version among the install source and the plugin caches; the source wins a tie."""
     best: Copy | None = None
-    for package in _candidates(source, home):
+    for package in _candidates(source, home, env or {}):
         version = version_of(package)
         if version is not None and (best is None or version > best.version):
             best = Copy(version, package)
@@ -62,7 +66,7 @@ def newest(source: Path, home: Path) -> Copy | None:
 def main(argv: list[str] | None = None) -> int:
     config_path = Path((argv if argv is not None else sys.argv[1:])[0])
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    found = newest(Path(config["source"]), Path(config["home"]))
+    found = newest(Path(config["source"]), Path(config["home"]), config.get("env"))
     if found is None:
         print("no installed copy of the attendant was found", file=sys.stderr)
         return 78

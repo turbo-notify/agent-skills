@@ -27,7 +27,7 @@ SUPPORTED = ("claude-code", "codex", "api")
 Role = Literal["contact", "compaction", "admin", "attendant"]
 Harness = Literal["claude-code", "codex", "api"]
 _KEEP = ("HOME", "PATH", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME", "SHELL", "TERM")
-_KEEP_PREFIXES = ("ANTHROPIC_", "OPENAI_", "CLAUDE_CONFIG", "XDG_", "TN_LLM_")
+KEEP_PREFIXES = ("ANTHROPIC_", "OPENAI_", "CLAUDE_CONFIG", "XDG_", "TN_LLM_")
 _CODEX_FEATURES_OFF = (
     "shell_tool", "unified_exec", "apps", "code_mode_host", "multi_agent", "goals",
     "image_generation", "plugins", "hooks", "skill_search",
@@ -48,7 +48,7 @@ class Child:
 
 
 def _base_env(source: Mapping[str, str]) -> dict[str, str]:
-    env = {k: v for k, v in source.items() if k in _KEEP or k.startswith(_KEEP_PREFIXES)}
+    env = {k: v for k, v in source.items() if k in _KEEP or k.startswith(KEEP_PREFIXES)}
     env.pop(KEY_ENV, None)
     return env
 

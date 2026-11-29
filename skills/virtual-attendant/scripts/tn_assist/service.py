@@ -14,25 +14,27 @@ import os
 import plistlib
 import re
 import shutil
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from tn_assist import __version__, launcher
 from tn_assist.paths import Workspace
+from tn_assist.profiles import KEEP_PREFIXES
 from tn_assist.store import read_json
 
 LABEL_PREFIX = "com.turbonotify.attendant"
 HARNESS_PROGRAMS = {"claude-code": "claude", "codex": "codex"}
-_KEY = re.compile(r"tn_[A-Za-z0-9_\-]{8,200}")
-#: Settings of the person's shell that the attendant needs when the system starts it.
-_CARRIED_ENV = (
-    "CODEX_HOME",
-    "CLAUDE_CONFIG_DIR",
-    "TURBO_NOTIFY_API_URL",
-    "TURBO_NOTIFY_MCP_URL",
-)
+KEY_PATTERN = re.compile(r"tn_[A-Za-z0-9_\-]{8,200}")
+#: Settings of the person's shell that the attendant needs when the system starts it: where the
+#: agent programs live and how they sign in, as the child of a runner in a terminal receives them.
+_CARRIED_ENV = ("CODEX_HOME", "TURBO_NOTIFY_API_URL", "TURBO_NOTIFY_MCP_URL")
+#: Values that belong to one login session and would be stale in a later one.
+_SESSION_ONLY_ENV = ("XDG_RUNTIME_DIR", "XDG_SESSION_")
 _SYSTEM_PATH = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
+
+_LOAD_ATTEMPTS = 10
 
 Run = Callable[[list[str]], tuple[int, str]]
 Which = Callable[[str], "str | None"]
@@ -96,12 +98,32 @@ def _user_unit(command: list[str], path: str) -> str:
         "After=network-online.target\n\n"
         "[Service]\n"
         f"Environment={_quoted('PATH=' + path)}\n"
-        f"ExecStart={' '.join(_quoted(part) for part in command)}\n"
+        f"ExecStart={' '.join(_quoted(part.replace('$', '$$')) for part in command)}\n"
         "Restart=always\n"
         "RestartSec=60\n\n"
         "[Install]\n"
         "WantedBy=default.target\n"
     )
+
+
+def _carried(environ: Mapping[str, str]) -> dict[str, str]:
+    return {
+        name: value
+        for name, value in environ.items()
+        if value
+        and (name in _CARRIED_ENV or name.startswith(KEEP_PREFIXES))
+        and not name.startswith(_SESSION_ONLY_ENV)
+    }
+
+
+def _search_path(found: str, which: Which) -> str:
+    """The real folders of the agent program and of Node, which some installs of it need. A
+    shell's own temporary folder would be gone at the next start."""
+    folders = [os.path.realpath(os.path.dirname(found))]
+    node = which("node")
+    if node:
+        folders.append(os.path.realpath(os.path.dirname(node)))
+    return ":".join(dict.fromkeys((*folders, *_SYSTEM_PATH)))
 
 
 def _domain() -> str:
@@ -123,6 +145,7 @@ def install(
     which: Which,
     run: Run,
     environ: Mapping[str, str],
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     definition = definition_for(ws, platform, home)  # refuses an unsupported system first
     program = HARNESS_PROGRAMS.get(harness)
@@ -131,7 +154,7 @@ def install(
     key = key.strip()
     if not key:
         raise ServiceError("no_key", "set TURBO_NOTIFY_API_KEY in this terminal and try again")
-    if not _KEY.fullmatch(key):
+    if not KEY_PATTERN.fullmatch(key):
         raise ServiceError("bad_key", "TURBO_NOTIFY_API_KEY does not look like an API key")
     found = which(program)
     if not found:
@@ -146,7 +169,7 @@ def install(
         "TN_ASSIST_BASE": str(ws.root.parent.parent),
         "TN_ASSIST_ORG": ws.org_id,
         "TN_ASSIST_NUMBER": ws.num_id,
-        **{name: environ[name] for name in _CARRIED_ENV if environ.get(name)},
+        **_carried(environ),
     }
     config = {
         "source": str(source),
@@ -158,7 +181,7 @@ def install(
         "env": env,
     }
     _private(folder / "service.json", json.dumps(config, indent=2))
-    path = ":".join(dict.fromkeys((str(Path(found).parent), *_SYSTEM_PATH)))
+    path = _search_path(found, which)
     command = [python, str(folder / "launcher.py"), str(folder / "service.json")]
     label = label_for(ws)
     definition.parent.mkdir(parents=True, exist_ok=True)
@@ -178,6 +201,12 @@ def install(
         ]
     for argv in starts:
         code, output = run(argv)
+        # launchd refuses to load a service while the one just removed is still leaving
+        attempts = 1
+        while code != 0 and "bootstrap" in argv and attempts < _LOAD_ATTEMPTS:
+            sleep(1.0)
+            code, output = run(argv)
+            attempts += 1
         if code != 0:
             raise ServiceError("start_failed", f"{' '.join(argv[:3])} failed: {output.strip()}")
     return {
@@ -206,7 +235,9 @@ def status(ws: Workspace, *, platform: str, home: Path, run: Run) -> dict[str, A
     config = config if isinstance(config, dict) else {}
     started = read_json(folder / "running.json", {}) if installed else {}
     started = started if isinstance(started, dict) else {}
-    found = launcher.newest(Path(config["source"]), home) if config.get("source") else None
+    found = None
+    if config.get("source"):
+        found = launcher.newest(Path(config["source"]), home, config.get("env"))
     cursor = read_json(ws.path("cursor.json"), {})
     return {
         "installed": installed,
@@ -244,6 +275,6 @@ def newer_installed(config_path: Path) -> bool:
     config = read_json(config_path, {})
     if not isinstance(config, dict) or not config.get("source") or not config.get("home"):
         return False
-    found = launcher.newest(Path(config["source"]), Path(config["home"]))
+    found = launcher.newest(Path(config["source"]), Path(config["home"]), config.get("env"))
     running = tuple(int(part) for part in __version__.split("."))
     return found is not None and found.version > running
