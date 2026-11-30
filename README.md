@@ -46,7 +46,8 @@ that runs alone, use an API key instead (see the guide for your agent in `skills
 ## Update
 
 The skill checks its version on every cycle and messages the administrators when a new one exists,
-with the command for the agent in use.
+with the command for the agent in use. After the update,
+a running service moves to the new version by itself. A runner you started in a terminal keeps the old version until you stop it and start it again.
 
 | Agent | Command |
 |---|---|
@@ -60,16 +61,18 @@ with the command for the agent in use.
 
 - The Turbo Notify MCP server at `https://mcp.turbonotify.com`, which the plugin declares in `.mcp.json`, `mcp.json` and `mcp_config.json` (one file for each family of agents; none holds a key or a header). You sign in with your account, or you connect your own with an API key. It runs with your account or API key permissions.
 - One folder on your computer (by default `~/.turbo-notify/attendant`) holding, for each customer, the conversation (kept 90 days by default, then deleted), short summaries of older parts of it, and a file with the facts that customer gave (name, preferences, what they asked for), plus what you taught. Turbo Notify gets no copy. `/forget` erases one customer's data, and the retention is a number you can change in `memory-policy.json`.
+- Only if you install it as a service (`tn_assist service install`, macOS and Linux): a login service of your own user (a launch agent in `~/Library/LaunchAgents` or a user unit in `~/.config/systemd/user`) that starts the attendant when you log in and restarts it when it stops. Its folder, `service/<number id>/` inside the data folder, holds your API key, the settings of the attendant and a small launcher, in a place only your user can read. The settings include the variables of the terminal you installed from that your agent needs to run and sign in, when they are set: names that start with `ANTHROPIC_`, `OPENAI_`, `CLAUDE_CONFIG`, `XDG_` or `TN_LLM_` (not the ones of a single login session), plus `CODEX_HOME`, `TURBO_NOTIFY_API_URL` and `TURBO_NOTIFY_MCP_URL`. On macOS the log of the service is there too. `tn_assist service uninstall` removes the service and that folder, key included.
 - The Turbo Notify API at `https://api.turbonotify.com`, called by the helper with your API key when the unattended runner or a console command sends a message.
 - One network address besides Turbo Notify: `raw.githubusercontent.com/turbo-notify/agent-skills/main/latest.json`, read about once an hour (and again after 10 minutes if a check fails) for the version check. A failure changes nothing.
 - Your other MCP servers only if you allow each one during setup.
 
 ## What it runs and what it sends
 
-- It runs the `tn_assist` helper with `python3`. The helper uses only the standard library and installs nothing.
+- It runs the `tn_assist` helper with `python3`. The helper uses only the standard library and installs no package.
+- As a service, each start runs the newest installed copy of the skill (the folder you installed from, or the plugin folders of Claude Code and Codex). With `--keep-awake` (macOS) it runs under `caffeinate`, so the computer does not sleep on its own while plugged in. Closing a laptop lid still puts it to sleep.
 - In the unattended runner (Claude Code and Codex), it starts your own `claude` or `codex` command once per customer, in a separate process with no tools, to write that customer's answer. The process gets that customer's messages, their file and the business knowledge that matches the message (the company, tone and hand-off files, plus up to three more picked by the words of the message), and nothing else.
 - The text of a customer's message goes to the model of the agent you use, under your account with that agent. It goes nowhere else.
-- The unattended runner reads your API key from the `TURBO_NOTIFY_API_KEY` variable you set for it and sends it only to `api.turbonotify.com`, as the sign-in of each request. It is never passed to the process that writes a customer's answer.
+- The unattended runner reads your API key from the `TURBO_NOTIFY_API_KEY` variable you set for it, or, as a service, from the file written at install, and sends it only to `api.turbonotify.com`, as the sign-in of each request. It is never passed to the process that writes a customer's answer.
 - Answers go out through the Turbo Notify API with your API key, to the customer who wrote. A check before every send stops another customer's number or name, non-public text and credentials.
 - By default the first answer of a chat does not announce that it is an AI. `tn_assist ai-notice on` adds one line, written by the helper and not by the model. Asked, the assistant says it is a virtual attendant, and it never says it is a person.
 - A customer who only says thanks, "ok" or sends a thumbs up gets no answer and is not handed to a person. The model has to ask for that, and the helper agrees only when the message is nothing but a thanks or an acknowledgement (no question mark, no number, a few words from a fixed list). Anything more is answered, or goes to a person.
