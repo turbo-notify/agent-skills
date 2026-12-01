@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from tn_assist.admins import Registry
-from tn_assist.apply import Action, Draft, NotifyAdmins, NotifySelfChat, Reply, Say
+from tn_assist.apply import Action, Draft, ErrandSend, NotifyAdmins, NotifySelfChat, Reply, Say
 from tn_assist.config import load_config
 from tn_assist.i18n import Lang, t
 from tn_assist.memory import Card
@@ -67,6 +67,19 @@ def expand(ws: Workspace, actions: list[Action], *, seed: str) -> list[dict[str,
                     "quote": action.quote_message_id,
                 }
             )
+        elif isinstance(action, ErrandSend):
+            op: dict[str, Any] = {
+                "op": "send",
+                "to": action.to,
+                "text": action.text,
+                "idempotency_key": action.idempotency_key,
+                "errand": action.errand_id,
+                "kind": action.kind,
+                "quote": action.quote_message_id,
+            }
+            if action.not_before:
+                op["not_before"] = action.not_before
+            ops.append(op)
         elif isinstance(action, (NotifyAdmins, NotifySelfChat)):
             to_people(action.text)
         elif isinstance(action, Say):

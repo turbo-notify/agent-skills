@@ -17,4 +17,9 @@ def thread_path(ws: Workspace, kind: str, contact: str | None) -> Path:
         return ws.path("threads", "admin", ContactKey.parse(contact) + ".jsonl")
     if kind == "attendant":
         return ws.path("threads", "attendant", "self.jsonl")
+    if kind == "owner":
+        return ws.path("threads", "owner", "self.jsonl")
+    if kind == "errand":
+        assert contact is not None
+        return ws.path("errands", "threads", ContactKey.parse(contact) + ".jsonl")
     raise ValueError(f"no thread for kind {kind!r}")

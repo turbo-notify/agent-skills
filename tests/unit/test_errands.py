@@ -249,7 +249,7 @@ def test_continue_and_resume_need_the_right_state(errands: Errands) -> None:
 def test_a_proposal_leaves_once_and_only_when_the_errand_is_not_on_hold(errands: Errands) -> None:
     e = approved(errands)
     p = errands.add_proposal(e.id, "Hello, I would like an appointment", "first", NOW)
-    errand, taken = errands.take_proposal(p.n)
+    errand, taken = errands.take_proposal(p.n, NOW)
     assert errand.id == e.id and taken.text.startswith("Hello")
     with pytest.raises(ErrandRefused):
         errands.take_proposal(p.n)
@@ -338,6 +338,33 @@ def test_first_contacts_are_limited_per_day_and_not_at_night(errands: Errands) -
     waiting(small)
     assert not small.may_send_first(NOW)
     assert small.may_send_first(NOW + timedelta(days=1))
+
+
+def test_a_released_first_message_counts_for_the_day_before_it_is_delivered(
+    errands: Errands,
+) -> None:
+    small = Errands(errands.ws, Limits(max_open=5, max_first_contacts_per_day=1))
+    e = approved(small)
+    p = small.add_proposal(e.id, "Hello", "first", NOW)
+    assert small.may_send_first(NOW)
+    small.take_proposal(p.n, NOW)
+    assert not small.may_send_first(NOW)
+
+
+def test_a_draft_or_a_wait_restarts_the_clock_and_a_drafted_nudge_still_counts(
+    errands: Errands,
+) -> None:
+    e = waiting(errands)
+    later = NOW + timedelta(hours=25)
+    errands.touch(e.id, later, "nudge")
+    again = errands.get(e.id)
+    assert again is not None and again.nudges == 1 and again.last_sent_at == "2026-12-02T13:00:00Z"
+    assert errands.due(later + timedelta(hours=1)) == []
+
+
+def test_the_sends_are_counted(errands: Errands) -> None:
+    e = waiting(errands)
+    assert errands.get(e.id).sent_count == 1  # type: ignore[union-attr]
 
 
 def test_the_store_survives_a_restart(errands: Errands) -> None:

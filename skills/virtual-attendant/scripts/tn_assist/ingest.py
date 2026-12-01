@@ -8,6 +8,7 @@ safe, so a lost cursor only means seeing events again.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from collections import Counter
@@ -17,7 +18,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from tn_assist.apply import drop_drafts_for
-from tn_assist.config import admin_numbers, load_config
+from tn_assist.config import admin_numbers, load_config, profile_of
+from tn_assist.errands import ErrandRefused, Errands, IllegalTransition, Limits, State
 from tn_assist.events import (
     Event,
     Route,
@@ -165,14 +167,60 @@ def _mark_gap(ws: Workspace, start: str, end: str) -> None:
                 )
 
 
+def _assistant_takeover(ws: Workspace, errands: Errands, event: Event) -> None:
+    """The owner typed in an errand's chat on the phone: the assistant steps back at once.
+
+    Whatever was waiting to leave is dropped, so a queued message never talks over the person.
+    """
+    key = _recipient_key(event)
+    if key is None:
+        return
+    append_jsonl_once(thread_path(ws, "errand", str(key)), _line(event, "owner_native", "out"))
+    drop_outbox_for(ws, str(key))
+    errand = errands.for_counterpart(str(key))
+    if errand is not None and errand.state is not State.PAUSED:
+        with contextlib.suppress(ErrandRefused, IllegalTransition):
+            errands.pause(errand.id)
+
+
+def _record_counterpart_reply(errands: Errands, number: str | None, now: datetime) -> None:
+    errand = errands.for_counterpart(number) if number else None
+    if errand is not None:
+        errands.mark_inbound(errand.id, now)
+
+
+def _queue_for_assistant(
+    ws: Workspace,
+    errands: Errands,
+    event: Event,
+    route: Route,
+    grouped: dict[tuple[Kind, str | None], list[str]],
+    now: datetime,
+) -> WorkItem:
+    """The owner's message, or an answer of an errand's counterpart, as a work item."""
+    kind: Kind = "owner" if route is Route.OWNER else "errand"
+    sender = sender_key(event)
+    who = None if route is Route.OWNER else (str(sender) if sender is not None else None)
+    role = "owner" if route is Route.OWNER else "counterpart"
+    append_jsonl_once(thread_path(ws, kind, who), _line(event, role, "in"))
+    if route is Route.ERRAND:
+        _record_counterpart_reply(errands, who, now)
+    grouped.setdefault((kind, who), []).append(event.id)
+    return enqueue(ws, WorkItem.new(kind, who, tuple(grouped[(kind, who)]), now))
+
+
 def ingest(ws: Workspace, events: Sequence[Event], now: datetime) -> IngestResult:
     config = load_config(ws)
     ledger = _ledger_ids(ws)
+    profile = profile_of(config)
+    errands = Errands(ws, Limits.from_config(config)) if profile == "assistant" else None
     ctx = RoutingContext(
         bound_number_id=str(config.get("bound_number_id", "")),
         connected_number=str(config.get("connected_number", "")),
         admins=admin_numbers(ws),
         seen=lambda eid: eid in ledger,
+        profile=profile,
+        errand_counterparts=errands.counterparts() if errands else frozenset(),
     )
     result = IngestResult()
     dropped: Counter[str] = Counter()
@@ -191,8 +239,17 @@ def ingest(ws: Workspace, events: Sequence[Event], now: datetime) -> IngestResul
         if route is Route.DROP_DUPLICATE:
             dropped[route.value] += 1
             continue
-        if route in (Route.DROP_FOREIGN_NUMBER, Route.DROP_GROUP, Route.DROP_OTHER):
+        if route in (
+            Route.DROP_FOREIGN_NUMBER,
+            Route.DROP_GROUP,
+            Route.DROP_OTHER,
+            Route.DROP_STRANGER,
+        ):
             dropped[route.value] += 1
+        elif route is Route.TAKEOVER and errands is not None:
+            _assistant_takeover(ws, errands, event)
+        elif route in (Route.OWNER, Route.ERRAND) and errands is not None:
+            result.items.append(_queue_for_assistant(ws, errands, event, route, grouped, now))
         elif route is Route.TAKEOVER:
             key = _recipient_key(event)
             if key is not None:

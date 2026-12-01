@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import enum
 import hmac
+import re
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
+from tn_assist.egress import _fold
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.store import read_json, write_json_atomic
 from tn_assist.timeutil import parse_iso, utc_iso
@@ -106,12 +108,12 @@ class ErrandRefused(RuntimeError):
 
 # --- the card ----------------------------------------------------------------------------
 
-_MONEY_OR_IDENTITY = (
-    "pagar", "pagamento", "pix", "boleto", "cartao", "cartão", "transferencia", "transferência",
-    "dinheiro", "banco", "senha", "cpf", "rg", "identidade", "documento", "token", "codigo de",
-    "código de", "pay", "payment", "card", "bank", "money", "transfer", "password", "passport",
-    "national id", "identity", "invoice", "fatura", "r$", "$",
-)  # fmt: skip
+_MONEY_OR_IDENTITY = re.compile(
+    r"\b(?:pagar|pagamento|pagamentos|pix|boleto|cartao|cartoes|transferencia|dinheiro|banco"
+    r"|deposito|fatura|cobranca|preco|valor|valores|senha|cpf|rg|cnh|identidade|documento"
+    r"|documentos|token|codigo|pay|payment|payments|card|bank|money|transfer|deposit|invoice"
+    r"|price|prices|cost|fee|password|passport|identity|license|ssn|code|pin)\b|r\$|\$|\u20ac"
+)
 
 _CARD_KEYS = frozenset(
     {
@@ -182,10 +184,14 @@ class Card:
         )
 
     def involves_money_or_identity(self) -> bool:
+        """Conservative on purpose: any free text of the card that talks about money, a document
+        or a secret keeps the errand at "each message passes through the owner"."""
         if self.may_share:
             return True
-        text = " ".join((self.goal, *self.may_commit, *self.never)).lower()
-        return any(word in text for word in _MONEY_OR_IDENTITY)
+        text = " ".join(
+            (self.goal, self.counterpart_name, *self.may_say, *self.may_commit, *self.never)
+        )
+        return _MONEY_OR_IDENTITY.search(_fold(text)) is not None
 
 
 def _text(raw: Any, field_name: str, limit: int, *, required: bool = True) -> str:
@@ -325,10 +331,12 @@ class Errand:
     reason: str | None = None  # why it needs the owner
     result: str | None = None
     approved_at: str | None = None
+    first_released_at: str | None = None  # the owner let the first message go (counts for the day)
     first_sent_at: str | None = None
-    last_sent_at: str | None = None
+    last_sent_at: str | None = None  # the last activity of ours: a send, a draft, a "wait"
     last_inbound_at: str | None = None
     nudges: int = 0
+    sent_count: int = 0
     proposals: tuple[Proposal, ...] = field(default_factory=tuple)
 
     def to_json(self) -> dict[str, Any]:
@@ -343,10 +351,12 @@ class Errand:
             "reason": self.reason,
             "result": self.result,
             "approved_at": self.approved_at,
+            "first_released_at": self.first_released_at,
             "first_sent_at": self.first_sent_at,
             "last_sent_at": self.last_sent_at,
             "last_inbound_at": self.last_inbound_at,
             "nudges": self.nudges,
+            "sent_count": self.sent_count,
             "proposals": [p.to_json() for p in self.proposals],
         }
 
@@ -364,10 +374,12 @@ class Errand:
             reason=data.get("reason"),
             result=data.get("result"),
             approved_at=data.get("approved_at"),
+            first_released_at=data.get("first_released_at"),
             first_sent_at=data.get("first_sent_at"),
             last_sent_at=data.get("last_sent_at"),
             last_inbound_at=data.get("last_inbound_at"),
             nudges=int(data.get("nudges", 0)),
+            sent_count=int(data.get("sent_count", 0)),
             proposals=tuple(Proposal.from_json(p) for p in data.get("proposals", [])),
         )
 
@@ -510,6 +522,15 @@ class Errands:
             raise ErrandRefused("unknown_errand")
         return errand
 
+    def set_autonomy(self, errand_id: str, level: Autonomy) -> Errand:
+        errand = self._fresh(errand_id)
+        if errand.state in TERMINAL:
+            raise ErrandRefused("errand_closed")
+        if level is Autonomy.POLICY and errand.card.involves_money_or_identity():
+            raise ErrandRefused("autonomy_too_high")
+        card = replace(errand.card, autonomy=level)
+        return self._save(Errand.from_json({**errand.to_json(), "card": card.to_json()}))
+
     def cancel(self, errand_id: str) -> Errand:
         errand = self._fresh(errand_id)
         return self._move(errand, State.CANCELED, proposals=[])
@@ -570,6 +591,20 @@ class Errands:
             changes["first_sent_at"] = stamp
         if kind == "nudge":
             changes["nudges"] = errand.nudges + 1
+        changes["sent_count"] = errand.sent_count + 1
+        if errand.state is State.WAITING:
+            return self._save(Errand.from_json({**errand.to_json(), **changes}))
+        return self._move(errand, State.WAITING, **changes)
+
+    def touch(self, errand_id: str, now: datetime, kind: str) -> Errand:
+        """Our activity without a send (a draft for the owner, or a decision to wait): the clock
+        for the next nudge restarts, and a nudge that was only drafted still counts as one."""
+        errand = self._fresh(errand_id)
+        if errand.state in (State.PAUSED, State.NEEDS_OWNER):
+            raise ErrandRefused("errand_on_hold")
+        changes: dict[str, Any] = {"last_sent_at": utc_iso(now)}
+        if kind == "nudge":
+            changes["nudges"] = errand.nudges + 1
         if errand.state is State.WAITING:
             return self._save(Errand.from_json({**errand.to_json(), **changes}))
         return self._move(errand, State.WAITING, **changes)
@@ -579,7 +614,8 @@ class Errands:
         day = now.astimezone().date()
         count = 0
         for errand in self.all():
-            if errand.first_sent_at and parse_iso(errand.first_sent_at).astimezone().date() == day:
+            started = errand.first_released_at or errand.first_sent_at
+            if started and parse_iso(started).astimezone().date() == day:
                 count += 1
         return count
 
@@ -607,17 +643,24 @@ class Errands:
         )
         return proposal
 
-    def take_proposal(self, n: int) -> tuple[Errand, Proposal]:
-        """``/enviar n``: remove the proposal and hand it to the caller for delivery."""
+    def peek_proposal(self, n: int) -> tuple[Errand, Proposal]:
         for errand in self.open():
             for proposal in errand.proposals:
                 if proposal.n == n:
                     if errand.state in (State.PAUSED, State.NEEDS_OWNER):
                         raise ErrandRefused("errand_on_hold")
-                    kept = [p.to_json() for p in errand.proposals if p.n != n]
-                    self._save(Errand.from_json({**errand.to_json(), "proposals": kept}))
                     return errand, proposal
         raise ErrandRefused("unknown_proposal")
+
+    def take_proposal(self, n: int, now: datetime | None = None) -> tuple[Errand, Proposal]:
+        """``/enviar n``: remove the proposal and hand it to the caller for delivery. A first
+        message counts against the day from this moment, not from the moment it is delivered."""
+        errand, proposal = self.peek_proposal(n)
+        changes: dict[str, Any] = {"proposals": [p.to_json() for p in errand.proposals if p.n != n]}
+        if proposal.kind == "first" and errand.first_released_at is None and now is not None:
+            changes["first_released_at"] = utc_iso(now)
+        self._save(Errand.from_json({**errand.to_json(), **changes}))
+        return errand, proposal
 
     def drop_proposals(self, errand_id: str) -> None:
         errand = self._fresh(errand_id)
