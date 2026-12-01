@@ -195,7 +195,7 @@ def test_the_summary_skill_says_when_a_longer_starting_period_ends() -> None:
     """Spec 2026-11-30, section B: the closing line names the date and what remains."""
     _says(
         _text("summarize-whatsapp"),
-        "With `content_retention_welcome_ends_at`, say this longer period ends on that date",
+        "With `content_retention_welcome_ends_at`, say this longer period ends on that day, in their own time zone",
         "`content_retention_after_welcome_hours` hours are kept after it",
     )
 
