@@ -36,7 +36,7 @@ from tn_assist.apply import (
     hand_over_undelivered,
     report_failure,
 )
-from tn_assist.config import SCHEMA_VERSION, load_config, save_config
+from tn_assist.config import SCHEMA_VERSION, load_config, profile_of, save_config
 from tn_assist.console import forget_contact
 from tn_assist.deliver import expand
 from tn_assist.events import Event, parse_events
@@ -149,10 +149,21 @@ def _deliveries(ws: Workspace, actions: list[Action], seed: str) -> list[dict[st
 def cmd_init(ws_args: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     base, org, number = ws_args["base"], ws_args["org"], ws_args["number"]
     now = _now(args)
+    profile = args.profile
+    if profile == "attendant" and not args.admin:
+        raise CliError("admin_needed", "the attendant needs the number of its first administrator")
     try:
         existing = (Path(base) / org / number).is_dir() and (
             Path(base) / org / number / "config.json"
         ).exists()
+        if existing:
+            bound = profile_of(load_config(Workspace.open(Path(base), org, number)))
+            if bound != profile:
+                raise CliError(
+                    "profile_mismatch",
+                    f"this number is already set up as the {bound}; one number has one profile",
+                    bound=bound,
+                )
         ws = Workspace.open(Path(base), org, number, create=True)
     except InvalidWorkspaceId as error:
         raise CliError("invalid_workspace", str(error)) from error
@@ -166,16 +177,20 @@ def cmd_init(ws_args: dict[str, Any], args: argparse.Namespace) -> dict[str, Any
                 "connected_number": str(ContactKey.parse(args.connected)),
                 "business_name": args.business,
                 "lang": args.lang,
+                "profile": profile,
                 "mode": "assist",
                 "paused": False,
                 "harness": args.harness,
                 "created_at": utc_iso(now),
             },
         )
-        seed_defaults(ws, args.lang)
+        if profile == "attendant":
+            seed_defaults(ws, args.lang)
         policy_path = ws.path("memory-policy.json")
         if not policy_path.exists():  # the numbers a person may edit; a copy already there is kept
             write_json_atomic(policy_path, dataclasses.asdict(Policy()))
+    if profile == "assistant":
+        return {"existing": existing, "workspace": str(ws.root)}
     try:
         key = ContactKey.parse(args.admin)
         registry.add(
@@ -656,12 +671,13 @@ def _parser() -> argparse.ArgumentParser:
 
     p = add("init")
     p.add_argument("--connected", required=True)
-    p.add_argument("--business", required=True)
+    p.add_argument("--profile", choices=["attendant", "assistant"], default="attendant")
+    p.add_argument("--business", "--owner", dest="business", required=True)
     p.add_argument("--lang", choices=["pt", "en"], default="pt")
     p.add_argument(
         "--harness", choices=["claude-code", "claude-desktop", "codex", "antigravity", "api"]
     )
-    p.add_argument("--admin", required=True)
+    p.add_argument("--admin")
     p.add_argument("--admin-name")
     p.add_argument("--confirm-connected", action="store_true")
     p = add("cursor")

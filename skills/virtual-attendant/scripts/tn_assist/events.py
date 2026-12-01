@@ -27,6 +27,11 @@ class Route(enum.Enum):
     ADMIN = "admin"
     ATTENDANT = "attendant"
     CONTACT = "contact"
+    # The personal assistant profile (spec 2026-12-01): the owner at the device, the counterpart of
+    # an open errand, and everyone else, who is never answered.
+    OWNER = "owner"
+    ERRAND = "errand"
+    DROP_STRANGER = "drop_stranger"
 
 
 @dataclass(frozen=True)
@@ -44,6 +49,8 @@ class RoutingContext:
     connected_number: str
     admins: frozenset[str]
     seen: Callable[[str], bool]
+    profile: str = "attendant"
+    errand_counterparts: frozenset[str] = frozenset()
 
 
 def parse_events(
@@ -140,6 +147,9 @@ def classify(event: Event, ctx: RoutingContext) -> Route:
     sender = sender_key(event)
     direction = str(event.data.get("direction") or "")
 
+    if ctx.profile == "assistant":
+        return _classify_assistant(event, ctx, connected, sender, direction)
+
     if is_self_chat(event, ctx.connected_number):
         return Route.ADMIN if connected in ctx.admins else Route.ATTENDANT
     if sender is not None and sender == connected:
@@ -149,4 +159,34 @@ def classify(event: Event, ctx: RoutingContext) -> Route:
         return Route.DROP_OTHER
     if direction == "inbound" and sender is not None:
         return Route.ADMIN if sender in ctx.admins else Route.CONTACT
+    return Route.DROP_OTHER
+
+
+def _classify_assistant(
+    event: Event,
+    ctx: RoutingContext,
+    connected: ContactKey | None,
+    sender: ContactKey | None,
+    direction: str,
+) -> Route:
+    """Routing of the personal assistant. Only structured fields decide, never the text.
+
+    The owner is whoever types in the connected number's chat with itself (the device is the
+    proof). A counterpart is a number with an open errand. Registered administrators do not
+    exist in this profile, and a direct message from anyone else is never answered.
+    """
+    if is_self_chat(event, ctx.connected_number):
+        return Route.OWNER
+    if sender is not None and sender == connected:
+        recipient = _key(_recipient(event).get("number"))
+        if (
+            direction == "outbound"
+            and _origin(event) == "native"
+            and recipient is not None
+            and str(recipient) in ctx.errand_counterparts
+        ):
+            return Route.TAKEOVER
+        return Route.DROP_OTHER
+    if direction == "inbound" and sender is not None:
+        return Route.ERRAND if str(sender) in ctx.errand_counterparts else Route.DROP_STRANGER
     return Route.DROP_OTHER

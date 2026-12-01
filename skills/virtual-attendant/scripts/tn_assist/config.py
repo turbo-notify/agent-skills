@@ -9,10 +9,19 @@ from tn_assist.store import read_json, write_json_atomic
 
 SCHEMA_VERSION = 1
 
+PROFILES = ("attendant", "assistant")
+DEFAULT_PROFILE = "attendant"
+
 
 def load_config(ws: Workspace) -> dict[str, Any]:
     data = read_json(ws.path("config.json"), {})
     return data if isinstance(data, dict) else {}
+
+
+def profile_of(config: dict[str, Any]) -> str:
+    """The profile a workspace was bound with; one made before profiles existed is an attendant."""
+    value = config.get("profile")
+    return value if value in PROFILES else DEFAULT_PROFILE
 
 
 def save_config(ws: Workspace, config: dict[str, Any]) -> None:

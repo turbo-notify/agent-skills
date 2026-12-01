@@ -1,0 +1,178 @@
+"""The egress guard of the personal assistant: what may leave toward a counterpart.
+
+The attendant's guard protects other customers and the business. Here the thing to protect is the
+owner. A text leaves only if it carries no secret, no identity value the owner did not approve for
+this errand by exact value, no other person's data and no number or e-mail the card does not hold.
+Deterministic and conservative: a refusal never becomes a retry, it becomes ``needs_owner``.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from datetime import datetime
+
+from tn_assist.egress import (
+    _CREDENTIAL,
+    _DATE,
+    _EMAIL,
+    _PLAN_TALK,
+    _PLATFORM_SQUEEZED,
+    _WINDOW_LINK,
+    EgressVerdict,
+    _canonical,
+    _digit_runs,
+    _fold,
+    _mask_dates_and_money,
+    _normalize,
+    _same_person,
+)
+from tn_assist.errands import Card
+
+_DIGITS = re.compile(r"[^0-9]")
+_CPF_FORMATTED = re.compile(r"(?<![0-9])[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}(?![0-9])")
+_CNPJ_FORMATTED = re.compile(r"(?<![0-9])[0-9]{2}\.[0-9]{3}\.[0-9]{3}/[0-9]{4}-[0-9]{2}(?![0-9])")
+_RUN_11 = re.compile(r"(?<![0-9])[0-9]{11}(?![0-9])")
+_DOCUMENT_WORD = re.compile(
+    r"\b(?:rg|cnh|passaporte|passport|identidade|documento|document|id number|ssn)\b"
+    r"(?:\s+(?:number|numero|no|n)\b)?[^0-9a-z]{0,12}([a-z]?[0-9][0-9.\-/ ]{4,}[0-9])",
+)
+_CARD_RUN = re.compile(r"(?<![0-9])[0-9](?:[0-9 \-]{11,21})[0-9](?![0-9])")
+MIN_UNGROUPED_CARD_DIGITS = (
+    15  # a phone number is 10 to 13 digits and passes the check 1 time in 10
+)
+_CVV = re.compile(r"\b(?:cvv|cvc|cvv2|security code|codigo de seguranca)\b[^0-9]{0,8}[0-9]{3,4}\b")
+_SECRET_VALUE = re.compile(
+    r"\b(?:senha|password|passcode|pin|palavra[- ]passe)\b\s*(?:e|is|:|=|-)\s*\S*[0-9a-z]{4,}",
+)
+_ONE_TIME_CODE = re.compile(
+    r"\b(?:codigo|code|token|otp|2fa)\b(?:\s+de\s+\w+|\s+of\s+\w+|\s+\w+)?\s*(?:e|is|:|=|-)\s*"
+    r"[0-9]{4,8}\b"
+)
+BIRTH_YEAR_FLOOR = 1900
+RECENT_YEARS = 3  # a date this many years back or older, with a 4 digit year, reads as a birth date
+
+
+def _digits(text: str) -> str:
+    return _DIGITS.sub("", text)
+
+
+def _luhn(number: str) -> bool:
+    total, flip = 0, False
+    for ch in reversed(number):
+        d = int(ch)
+        if flip:
+            d *= 2
+            d -= 9 if d > 9 else 0
+        total += d
+        flip = not flip
+    return total % 10 == 0
+
+
+def _valid_cpf(number: str) -> bool:
+    if len(number) != 11 or len(set(number)) == 1:
+        return False
+    for size in (9, 10):
+        total = sum(int(number[i]) * (size + 1 - i) for i in range(size))
+        if (total * 10 % 11) % 10 != int(number[size]):
+            return False
+    return True
+
+
+def _identity_values(text: str, now: datetime) -> set[str]:
+    """Digit strings of everything in ``text`` that reads as an identity value."""
+    found: set[str] = set()
+    folded = _fold(text)
+    for pattern in (_CPF_FORMATTED, _CNPJ_FORMATTED):
+        found |= {_digits(m.group(0)) for m in pattern.finditer(text)}
+    for match in _RUN_11.finditer(text):
+        if _valid_cpf(match.group(0)):
+            found.add(match.group(0))
+    for match in _DOCUMENT_WORD.finditer(folded):
+        digits = _digits(match.group(1))
+        if len(digits) >= 6:
+            found.add(digits)
+    for match in _DATE.finditer(text):
+        parts = re.split(r"[/.\-]", match.group(0))
+        if len(parts[2]) == 4 and BIRTH_YEAR_FLOOR <= int(parts[2]) <= now.year - RECENT_YEARS:
+            found.add(_digits(match.group(0)))
+    return found
+
+
+def _has_secret(text: str) -> bool:
+    folded = _fold(text)
+    if _CREDENTIAL.search(text) or _CVV.search(folded):
+        return True
+    if _SECRET_VALUE.search(folded) or _ONE_TIME_CODE.search(folded):
+        return True
+    for match in _CARD_RUN.finditer(text):
+        raw = match.group(0)
+        digits = _digits(raw)
+        grouped = raw != digits
+        long_enough = grouped or len(digits) >= MIN_UNGROUPED_CARD_DIGITS
+        if 13 <= len(digits) <= 19 and long_enough and _luhn(digits):
+            return True
+    return False
+
+
+def check(
+    text: str,
+    card: Card,
+    *,
+    connected_number: str,
+    others: Iterable[tuple[str, str]] = (),
+    now: datetime,
+) -> EgressVerdict:
+    """Whether ``text`` may be sent to the counterpart of ``card``.
+
+    ``others`` are the (number, name) of the counterparts of the owner's other errands: another
+    person's data, never for this one.
+    """
+    reasons: set[str] = set()
+    text = _normalize(text)
+    if _has_secret(text):
+        reasons.add("secret")
+
+    approved = [share.value for share in card.may_share]
+    approved_digits = {_digits(_normalize(value)) for value in approved}
+    for value in _identity_values(text, now):
+        if value not in approved_digits:
+            reasons.add("identity")
+    # A value approved for sharing is shared as written: a text that only differs in case or in a
+    # dash is the same value. Anything else of the identity kind stays refused above.
+
+    card_text = _normalize(" ".join((card.goal, *card.may_say, *card.may_commit, *approved)))
+    allowed_digits = {_canonical(d) for d in _digit_runs(card_text)}
+    allowed_digits.add(card.counterpart_number)
+    allowed_digits.add(_canonical(_digits(connected_number)))
+    other_numbers = {number for number, _ in others}
+    for digits in _digit_runs(text):
+        canonical = _canonical(digits)
+        if any(_same_person(canonical, number) for number in other_numbers):
+            reasons.add("other_person")
+    for digits in _digit_runs(_mask_dates_and_money(text)):
+        canonical = _canonical(digits)
+        known = canonical in allowed_digits or any(
+            _same_person(canonical, a) for a in allowed_digits
+        )
+        if not known and _digits(canonical) not in approved_digits:
+            reasons.add("unknown_number")
+    allowed_mail = {m.lower() for m in _EMAIL.findall(card_text)}
+    if any(mail.lower() not in allowed_mail for mail in _EMAIL.findall(text)):
+        reasons.add("unknown_number")
+
+    folded = _fold(text)
+    card_folded = _fold(card_text)
+    for _, name in others:
+        name = name.strip()
+        if len(name) < 4:
+            continue
+        pattern = r"\b" + re.escape(_fold(name)) + r"\b"
+        if re.search(pattern, folded) and not re.search(pattern, card_folded):
+            reasons.add("other_person")
+
+    if _PLATFORM_SQUEEZED in re.sub(r"[\W_]", "", folded) and _PLAN_TALK.search(folded):
+        reasons.add("platform_plan")
+    if _WINDOW_LINK.search(text):
+        reasons.add("window_link")
+    return EgressVerdict(not reasons, tuple(sorted(reasons)))
