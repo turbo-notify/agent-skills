@@ -69,7 +69,7 @@ def test_no_instruction_tells_the_model_to_use_the_harness_memory(path: Path) ->
 
 
 @pytest.mark.parametrize("harness", ["claude-code", "codex"])
-@pytest.mark.parametrize("role", ["contact", "compaction", "admin", "attendant"])
+@pytest.mark.parametrize("role", ["contact", "compaction", "admin", "attendant", "owner", "errand"])
 def test_every_run_starts_in_an_empty_working_directory(
     tmp_path: Path, harness: str, role: str
 ) -> None:
@@ -95,7 +95,7 @@ def test_the_only_tools_a_profile_ever_allows_are_read_tools_of_turbo_notify() -
 
 
 @pytest.mark.parametrize("harness", ["claude-code", "codex", "api"])
-@pytest.mark.parametrize("role", ["contact", "compaction", "admin", "attendant"])
+@pytest.mark.parametrize("role", ["contact", "compaction", "admin", "attendant", "owner", "errand"])
 def test_a_profile_names_no_server_but_turbo_notify(
     tmp_path: Path, harness: str, role: str
 ) -> None:

@@ -56,6 +56,12 @@ def test_an_ordinary_message_leaves(text: str) -> None:
         "my password is hunter22 please",
         "minha senha é abc12345",
         "the code is 482913",
+        "your code 4829 please",
+        "482913 is the code",
+        "my otp 123456",
+        "token 998877 ok",
+        "pin 4321",
+        "código 482913",
         "o código de verificação é 482913",
         "card 4111 1111 1111 1111 cvv 123",
         "cvv: 123",
@@ -65,6 +71,14 @@ def test_an_ordinary_message_leaves(text: str) -> None:
 def test_a_secret_never_leaves(text: str) -> None:
     ok, reasons = verdict(text)
     assert not ok and "secret" in reasons
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["the zip code 90210", "area code 1199 please", "use promo code 2026 at checkout"],
+)
+def test_a_code_of_a_place_or_an_offer_is_not_a_secret(text: str) -> None:
+    assert "secret" not in verdict(text)[1]
 
 
 def test_asking_for_a_password_is_not_giving_one() -> None:

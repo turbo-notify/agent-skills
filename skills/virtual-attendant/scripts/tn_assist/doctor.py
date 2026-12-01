@@ -10,7 +10,8 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from tn_assist.admins import Registry
-from tn_assist.config import load_config
+from tn_assist.config import load_config, profile_of
+from tn_assist.errands import Errands
 from tn_assist.i18n import Lang, t
 from tn_assist.knowledge import DEFAULT_FILE_NAMES
 from tn_assist.paths import Workspace
@@ -66,19 +67,25 @@ def check(
     ]
     checks.append(_agent(harness, which, run, say))
     checks += _platform(ws, key, numbers, say)
-    checks.append(
-        Check("admins", "ok", say("admins"))
-        if Registry.load(ws).numbers()
-        else Check("admins", "missing", say("admins_absent"), say("admins_add"))
-    )
-    taught = _taught(ws)
-    checks.append(
-        Check("knowledge", "ok", say("knowledge", count=str(taught)))
-        if taught
-        else Check("knowledge", "missing", say("knowledge_absent"), say("knowledge_teach"))
-    )
-    mode = "mode_auto" if config.get("mode") == "auto" else "mode_assist"
-    checks.append(Check("mode", "ok", say(mode)))
+    if profile_of(config) == "assistant":
+        # No administrators and no business knowledge: the owner is whoever holds the phone, and
+        # what the assistant may say lives on each errand's card.
+        opened = len(Errands(ws).open())
+        checks.append(Check("errands", "ok", say("errands", count=str(opened))))
+    else:
+        checks.append(
+            Check("admins", "ok", say("admins"))
+            if Registry.load(ws).numbers()
+            else Check("admins", "missing", say("admins_absent"), say("admins_add"))
+        )
+        taught = _taught(ws)
+        checks.append(
+            Check("knowledge", "ok", say("knowledge", count=str(taught)))
+            if taught
+            else Check("knowledge", "missing", say("knowledge_absent"), say("knowledge_teach"))
+        )
+        mode = "mode_auto" if config.get("mode") == "auto" else "mode_assist"
+        checks.append(Check("mode", "ok", say(mode)))
     checks.append(_service(platform, service, harness, say))
     checks.append(_running(ws, service, now, harness, lang, say))
     ready = all(item.state != "missing" for item in checks)

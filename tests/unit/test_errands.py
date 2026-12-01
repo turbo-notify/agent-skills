@@ -371,3 +371,28 @@ def test_the_store_survives_a_restart(errands: Errands) -> None:
     e = approved(errands)
     again = Errands(errands.ws)
     assert again.get(e.id) == e and again.by_number(e.n) == e
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "pagando a consulta",
+        "transferir o valor",
+        "mandar as faturas",
+        "depositar uma parte",
+        "send my passport copy",
+        "pay the invoice",
+        "trocar a senha",
+        "refund the card",
+        "the clinic fee",
+    ],
+)
+def test_money_and_identity_words_count_in_every_form(text: str) -> None:
+    with pytest.raises(CardError) as error:
+        card(autonomy=2, never=[text])
+    assert error.value.reason == "autonomy_too_high"
+
+
+@pytest.mark.parametrize("text", ["marcar a data", "ask about Tuesday", "confirm the address"])
+def test_plain_words_do_not_keep_an_errand_off_level_two(text: str) -> None:
+    assert card(autonomy=2, never=[text]).autonomy is Autonomy.POLICY

@@ -36,9 +36,11 @@ from tn_assist.apply import (
     hand_over_undelivered,
     report_failure,
 )
+from tn_assist.assistant import after_delivery, guard_delivery
 from tn_assist.config import SCHEMA_VERSION, load_config, profile_of, save_config
 from tn_assist.console import forget_contact
 from tn_assist.deliver import expand
+from tn_assist.errands import Errands, Limits
 from tn_assist.events import Event, parse_events
 from tn_assist.i18n import Lang, t
 from tn_assist.ingest import fetch_plan, ingest
@@ -109,22 +111,16 @@ def _events_from_files(paths: Sequence[str]) -> list[Event]:
     return events
 
 
+_HYDRATED = ("contact", "admin", "attendant", "owner", "errand")
+
+
 def _item_json(ws: Workspace, item: WorkItem) -> dict[str, Any]:
     lines = (
-        read_lines_at(thread_path(ws, item.kind, item.contact))
-        if item.kind
-        in (
-            "contact",
-            "admin",
-            "attendant",
-        )
-        else []
+        read_lines_at(thread_path(ws, item.kind, item.contact)) if item.kind in _HYDRATED else []
     )
     by_event = {ln.event_id: ln for ln in lines}
     hydrate = (
-        [e for e in item.event_ids if e not in item.hydrated_ids]
-        if item.kind in ("contact", "admin", "attendant")
-        else []
+        [e for e in item.event_ids if e not in item.hydrated_ids] if item.kind in _HYDRATED else []
     )
     # the same order as ``hydrate``, one entry each (null when the line has no message id)
     message_ids = [by_event[e].message_id if e in by_event else None for e in hydrate]
@@ -139,8 +135,22 @@ def _item_json(ws: Workspace, item: WorkItem) -> dict[str, Any]:
     }
 
 
-def _deliveries(ws: Workspace, actions: list[Action], seed: str) -> list[dict[str, Any]]:
-    return expand(ws, actions, seed=seed)
+def _deliveries(
+    ws: Workspace, actions: list[Action], seed: str, now: datetime | None = None
+) -> list[dict[str, Any]]:
+    """What the agent in a session must send. A message of an errand that may no longer leave is
+    left out, and one that is handed over counts as sent: in a session no runner sees the answer
+    of the platform, so the errand moves on when the agent is told to send it."""
+    ops = expand(ws, actions, seed=seed)
+    stamp = now or datetime.now(timezone.utc)
+    kept: list[dict[str, Any]] = []
+    for op in ops:
+        if op.get("errand"):
+            if not guard_delivery(ws, op):
+                continue
+            after_delivery(ws, op, stamp)
+        kept.append(op)
+    return kept
 
 
 # --- workspace setup --------------------------------------------------------------------
@@ -263,8 +273,15 @@ def cmd_ingest(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
 # --- the work loop ----------------------------------------------------------------------
 
 
+ASSISTANT_KINDS = "owner,errand"
+ATTENDANT_KINDS = "contact,admin,attendant"
+
+
 def cmd_next(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
-    kinds = tuple(k for k in args.kinds.split(",") if k)
+    wanted = args.kinds or (
+        ASSISTANT_KINDS if profile_of(load_config(ws)) == "assistant" else ATTENDANT_KINDS
+    )
+    kinds = tuple(k for k in wanted.split(",") if k)
     item = lease_next(ws, kinds, ttl_s=args.ttl, now=_now(args))
     return {"item": _item_json(ws, item) if item else None}
 
@@ -315,7 +332,7 @@ def cmd_apply(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         mark_rejected(ws, item.id, str(error))
         raise CliError("invalid_decision", str(error)) from error
     return {
-        "deliveries": _deliveries(ws, actions, item.id),
+        "deliveries": _deliveries(ws, actions, item.id, now),
         # a customer who only closed the conversation: handled, and nothing to send
         "silent": any(isinstance(action, Silent) for action in actions),
     }
@@ -323,12 +340,12 @@ def cmd_apply(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
 
 def cmd_run_console(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     item = get_leased(ws, args.item)
-    if item is None or item.kind not in ("admin", "attendant"):
+    if item is None or item.kind not in ("admin", "attendant", "owner"):
         raise CliError("unknown_item", "not a console item")
     outcome = run_console_item(ws, item, _now(args))
     return {
         "needs_model": outcome.needs_model,
-        "deliveries": _deliveries(ws, outcome.actions, item.id),
+        "deliveries": _deliveries(ws, outcome.actions, item.id, _now(args)),
     }
 
 
@@ -373,7 +390,20 @@ def cmd_room(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
 def cmd_status(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     config = load_config(ws)
     cursor = read_json(ws.path("cursor.json"), {})
+    profile = profile_of(config)
+    extra: dict[str, Any] = {}
+    if profile == "assistant":
+        store = Errands(ws, Limits.from_config(config))
+        live = store.open()
+        extra = {
+            "errands_open": len(live),
+            "messages_waiting_for_the_owner": sum(len(e.proposals) for e in live),
+            "first_contacts_today": store.first_contacts_today(_now(args)),
+            "intro": config.get("assistant_intro", True) is not False,
+        }
     return {
+        "profile": profile,
+        **extra,
         "mode": config.get("mode"),
         "paused": bool(config.get("paused")),
         "lang": config.get("lang"),
@@ -688,7 +718,7 @@ def _parser() -> argparse.ArgumentParser:
     p = add("ingest")
     p.add_argument("--file", action="append", required=True)
     p = add("next")
-    p.add_argument("--kinds", default="contact,admin,attendant")
+    p.add_argument("--kinds", default=None)
     p.add_argument("--ttl", type=int, default=_LEASE_SECONDS)
     p = add("next-status", now=False)
     p.add_argument("--item", required=True)

@@ -108,11 +108,14 @@ class ErrandRefused(RuntimeError):
 
 # --- the card ----------------------------------------------------------------------------
 
+# Word stems on purpose: "pagando", "transferir", "faturas" and "depositar" must count as much as
+# "pagar". The list errs on the side of keeping the owner in the loop.
 _MONEY_OR_IDENTITY = re.compile(
-    r"\b(?:pagar|pagamento|pagamentos|pix|boleto|cartao|cartoes|transferencia|dinheiro|banco"
-    r"|deposito|fatura|cobranca|preco|valor|valores|senha|cpf|rg|cnh|identidade|documento"
-    r"|documentos|token|codigo|pay|payment|payments|card|bank|money|transfer|deposit|invoice"
-    r"|price|prices|cost|fee|password|passport|identity|license|ssn|code|pin)\b|r\$|\$|\u20ac"
+    r"\b(?:pag|pay|transfer|deposit|depos|fatur|invoice|bill|cobr|charg|boleto|pix|banc|bank"
+    r"|dinheir|money|cart[ao]|cartoe|card|senh|passw|passport|cpf|cnpj|cnh|identi|document|token"
+    r"|codig|code|preco|price|valor|cost|licen|ssn|salar|wage|iban|swift|refund|reembols"
+    r"|estorn|parcel|install?ment|credit|credito|debit|debito)\w*|\b(?:rg|pin|fee|fees|id)\b"
+    r"|r\$|\$|\u20ac"
 )
 
 _CARD_KEYS = frozenset(
