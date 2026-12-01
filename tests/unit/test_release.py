@@ -115,7 +115,15 @@ def test_antigravity_validates_the_plugin(tmp_path: Path) -> None:
         text=True,
         env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"},
     )
-    assert done.returncode == 0 and "skills" in done.stdout and "error" not in done.stdout.lower()
+    # Strict mode also fails on a warning. The only two it may give are about the MCP files that
+    # other harnesses read (Claude Code, Codex, Cursor and the OpenAI package) and Antigravity
+    # does not: newer versions of the tool say so, and the files stay on purpose.
+    warnings = [line for line in done.stdout.splitlines() if "\u26a0" in line]
+    assert all(".mcp.json" in w or "mcp.json: never loaded" in w for w in warnings), warnings
+    assert done.returncode == 0 or (
+        warnings and done.stderr.strip().endswith(f"{len(warnings)} warnings")
+    ), done.stderr
+    assert "skills" in done.stdout and "error" not in done.stdout.lower()
     assert re.search(r"mcpServers\W+1\b", done.stdout)
 
 

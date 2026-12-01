@@ -36,10 +36,10 @@ from tn_assist.apply import (
     hand_over_undelivered,
     report_failure,
 )
-from tn_assist.assistant import after_delivery, guard_delivery
+from tn_assist.assistant import after_delivery, guard_delivery, run_clock
 from tn_assist.config import SCHEMA_VERSION, load_config, profile_of, save_config
 from tn_assist.console import forget_contact
-from tn_assist.deliver import expand
+from tn_assist.deliver import expand, outbox_add, outbox_done, outbox_pending
 from tn_assist.errands import Errands, Limits
 from tn_assist.events import Event, parse_events
 from tn_assist.i18n import Lang, t
@@ -138,19 +138,43 @@ def _item_json(ws: Workspace, item: WorkItem) -> dict[str, Any]:
 def _deliveries(
     ws: Workspace, actions: list[Action], seed: str, now: datetime | None = None
 ) -> list[dict[str, Any]]:
-    """What the agent in a session must send. A message of an errand that may no longer leave is
-    left out, and one that is handed over counts as sent: in a session no runner sees the answer
-    of the platform, so the errand moves on when the agent is told to send it."""
-    ops = expand(ws, actions, seed=seed)
+    """What the agent in a session must send now.
+
+    A message of an errand goes through the outbox, like the runner's: it is checked again when
+    it is handed out, it waits there while it is held (for example until the morning) and it
+    stays there until ``delivered`` says it left. A repeat is safe: the key never changes.
+    """
     stamp = now or datetime.now(timezone.utc)
+    ops = expand(ws, actions, seed=seed)
     kept: list[dict[str, Any]] = []
     for op in ops:
-        if op.get("errand"):
-            if not guard_delivery(ws, op):
-                continue
-            after_delivery(ws, op, stamp)
-        kept.append(op)
+        if not op.get("errand"):
+            kept.append(op)
+            continue
+        if not guard_delivery(ws, op):
+            continue
+        outbox_add(ws, [op], now=stamp)
+        if not _held(op, stamp):
+            kept.append(op)
     return kept
+
+
+def _held(op: dict[str, Any], now: datetime) -> bool:
+    hold = op.get("not_before")
+    return bool(hold) and parse_iso(str(hold)) > now
+
+
+def _due_errand_sends(ws: Workspace, now: datetime) -> list[dict[str, Any]]:
+    """Held messages of errands that may leave now. One that may no longer leave is dropped."""
+    due: list[dict[str, Any]] = []
+    for op in outbox_pending(ws):
+        if not op.get("errand"):
+            continue
+        if not guard_delivery(ws, op):
+            outbox_done(ws, op)
+        elif not _held(op, now):
+            due.append(op)
+    return due
 
 
 # --- workspace setup --------------------------------------------------------------------
@@ -356,7 +380,22 @@ def cmd_complete(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
 
 def cmd_reminders(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     now = _now(args)
+    if profile_of(load_config(ws)) == "assistant":
+        # the clock of the errands, then what was held (for the morning) and may leave now
+        fresh = _deliveries(ws, run_clock(ws, now), f"clock-{utc_iso(now)[:16]}", now)
+        return {"deliveries": [*fresh, *_due_errand_sends(ws, now)]}
     return {"deliveries": _deliveries(ws, due_reminders(ws, now), f"reminder-{utc_iso(now)[:13]}")}
+
+
+def cmd_delivered(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
+    """The agent sent a delivery of an errand: the errand moves on and the outbox forgets it."""
+    now = _now(args)
+    for op in outbox_pending(ws):
+        if op.get("idempotency_key") == args.key:
+            after_delivery(ws, op, now)
+            outbox_done(ws, op)
+            return {"delivered": True}
+    return {"delivered": False}
 
 
 def cmd_report_failure(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
@@ -740,6 +779,8 @@ def _parser() -> argparse.ArgumentParser:
     p = add("complete", now=False)
     p.add_argument("--item", required=True)
     add("reminders")
+    p = add("delivered")
+    p.add_argument("--key", required=True)
     p = add("report-failure")
     p.add_argument("--cause", required=True)
     p.add_argument("--cycle", required=True)
@@ -815,6 +856,7 @@ _WORKSPACE_COMMANDS = {
     "run-console": cmd_run_console,
     "complete": cmd_complete,
     "reminders": cmd_reminders,
+    "delivered": cmd_delivered,
     "report-failure": cmd_report_failure,
     "status": cmd_status,
     "admin": cmd_admin,

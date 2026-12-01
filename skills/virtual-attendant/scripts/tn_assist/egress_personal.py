@@ -46,10 +46,12 @@ _SECRET_VALUE = re.compile(
     r"\b(?:senha|password|passcode|pin|palavra[- ]passe)\b\s*(?:e|is|:|=|-)\s*\S*[0-9a-z]{4,}",
 )
 _CODE_WORD = r"(?:codigo|code|token|otp|2fa|pin|senha|password|passcode)"
-# A run of 4 to 8 digits near one of those words, in either order and with or without "is" or
-# a colon between them: a one-time code, a PIN or a password made of digits.
-_CODE_AFTER = re.compile(rf"\b{_CODE_WORD}\b[^0-9]{{0,30}}(?<![0-9])[0-9]{{4,8}}(?![0-9])")
-_CODE_BEFORE = re.compile(rf"(?<![0-9])[0-9]{{4,8}}(?![0-9])[^0-9]{{0,20}}\b{_CODE_WORD}\b")
+# A run of 4 to 8 digits near one of those words, in either order and with or without "is" or a
+# colon between them: a one-time code, a PIN or a password made of digits. The gap may not cross
+# another code word, so each run of digits is judged against the word nearest to it.
+_NO_WORD = rf"(?:(?!\b{_CODE_WORD}\b)[^0-9])"
+_CODE_AFTER = re.compile(rf"\b{_CODE_WORD}\b{_NO_WORD}{{0,30}}(?<![0-9])[0-9]{{4,8}}(?![0-9])")
+_CODE_BEFORE = re.compile(rf"(?<![0-9])[0-9]{{4,8}}(?![0-9]){_NO_WORD}{{0,20}}\b{_CODE_WORD}\b")
 # "zip code 90210", "area code 1199", "promo code 2026" name a place or an offer, not a secret.
 _PUBLIC_CODE = re.compile(
     r"\b(?:zip|postal|post|area|country|promo|promocional|discount|coupon|cupom|ddd|cep)\b[^0-9]{0,12}$"

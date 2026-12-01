@@ -112,7 +112,13 @@ def test_a_session_runs_the_owner_and_the_errand_turn(tmp_path: Path) -> None:
     _, console = run(tmp_path, "run-console", "--item", item["id"], "--now", NOW)
     sends = [op for op in console["deliveries"] if op.get("errand")]
     assert len(sends) == 1 and sends[0]["to"] == CLINIC and "virtual assistant" in sends[0]["text"]
+    # handed out is not sent: the errand moves on only when the agent says it was delivered
+    assert Errands(ws).get(draft.id).state is State.APPROVED  # type: ignore[union-attr]
+    _, done = run(tmp_path, "delivered", "--key", sends[0]["idempotency_key"], "--now", NOW)
+    assert done["delivered"] is True
     assert Errands(ws).get(draft.id).state is State.WAITING  # type: ignore[union-attr]
+    _, again = run(tmp_path, "delivered", "--key", sends[0]["idempotency_key"], "--now", NOW)
+    assert again["delivered"] is False
 
 
 def test_a_session_item_of_a_closed_errand_sends_nothing(tmp_path: Path) -> None:
@@ -135,3 +141,36 @@ def test_a_session_item_of_a_closed_errand_sends_nothing(tmp_path: Path) -> None
     run(tmp_path, "set-text", "--item", item["id"], "--event", release["id"], "--file", str(text))
     _, console = run(tmp_path, "run-console", "--item", item["id"], "--now", NOW)
     assert [op for op in console["deliveries"] if op.get("errand")] == []
+
+
+def test_a_message_released_at_night_is_held_and_checked_again_before_it_leaves(
+    tmp_path: Path,
+) -> None:
+    init_assistant(tmp_path)
+    ws = Workspace.open(tmp_path, f.ORG, f.NUM)
+    store = Errands(ws)
+    from datetime import datetime, timezone
+
+    from tn_assist.errands import validate_card
+
+    now = datetime(2026, 10, 17, 23, 0, tzinfo=timezone.utc)
+    night = "2026-10-17T23:00:00Z"
+    card = validate_card(CARD, connected_number=f.CONNECTED, now=now)
+    errand = store.approve_by_code(store.create_draft(card, now).code, now)
+    proposal = store.add_proposal(errand.id, "Hello", "first", now)
+    release = f.self_chat_native(text=f"/send {proposal.n}")
+    item = lease(tmp_path, release)
+    text = tmp_path / "t.txt"
+    text.write_text(f"/send {proposal.n}")
+    run(tmp_path, "set-text", "--item", item["id"], "--event", release["id"], "--file", str(text))
+    _, console = run(tmp_path, "run-console", "--item", item["id"], "--now", night)
+    assert [op for op in console["deliveries"] if op.get("errand")] == []  # held, not handed out
+    _, early = run(tmp_path, "reminders", "--now", "2026-10-18T05:00:00Z")
+    assert [op for op in early["deliveries"] if op.get("errand")] == []
+    _, morning = run(tmp_path, "reminders", "--now", "2026-10-18T07:05:00Z")
+    assert len([op for op in morning["deliveries"] if op.get("errand")]) == 1
+
+    # a pause in between: it is dropped, never handed out
+    store.pause(errand.id)
+    _, after = run(tmp_path, "reminders", "--now", "2026-10-18T07:06:00Z")
+    assert [op for op in after["deliveries"] if op.get("errand")] == []
