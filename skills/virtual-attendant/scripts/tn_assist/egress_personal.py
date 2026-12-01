@@ -106,6 +106,24 @@ def _identity_values(text: str, now: datetime) -> set[str]:
     return found
 
 
+_SECRET_WORD = re.compile(r"\b(?:otp|2fa|pin|senha|password|passcode|token)\b")
+_PLAIN_CODE_WORD = re.compile(r"\b(?:codigo|code)\b")
+WINDOW = 40  # how far a secret word can be from digits and still taint a public looking code
+
+
+def _is_public_code(folded: str, match: re.Match[str]) -> bool:
+    """A run of digits after "zip code" or "promo code" is not a secret, unless a word that
+    names a secret (a PIN, a password, a one-time code) is anywhere near it."""
+    word = _PLAIN_CODE_WORD.search(match.group(0))
+    if word is None:  # the word of the match is itself a secret word
+        return False
+    window = folded[max(0, match.start() - WINDOW) : match.end() + WINDOW]
+    if _SECRET_WORD.search(window):
+        return False
+    start = match.start() + word.start()
+    return _PUBLIC_CODE.search(folded[max(0, start - 16) : start]) is not None
+
+
 def _has_secret(text: str) -> bool:
     folded = _fold(text)
     if _CREDENTIAL.search(text) or _CVV.search(folded):
@@ -114,7 +132,7 @@ def _has_secret(text: str) -> bool:
         return True
     for pattern in (_CODE_AFTER, _CODE_BEFORE):
         for match in pattern.finditer(folded):
-            if not _PUBLIC_CODE.search(folded[max(0, match.start() - 16) : match.start()]):
+            if not _is_public_code(folded, match):
                 return True
     for match in _CARD_RUN.finditer(text):
         raw = match.group(0)
