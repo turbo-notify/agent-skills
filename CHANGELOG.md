@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.21
+
+- Skills: `summarize-whatsapp` also gives a morning reading of your WhatsApp ("what needs me today"): who is waiting and the money and deadlines due, today's first.
+- Skills: while a newly linked account keeps message text for a longer starting period, the summary says when that period ends and how long text is kept after it.
+
 ## 1.5.20
 
 - Virtual attendant, running as a service: on macOS and Linux, `tn_assist service install` makes the attendant start at login, come back when it stops and move to a newer installed version of the skill by itself. The API key stays in a file only the owner can read. `--keep-awake` is a choice on macOS.

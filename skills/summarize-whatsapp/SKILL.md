@@ -1,6 +1,6 @@
 ---
 name: summarize-whatsapp
-description: Summarize your WhatsApp chats and groups into who is waiting for a reply, money and deadlines, changes of plans and group news, with Turbo Notify. Use when the person asks for a summary, digest, recap, catch-up, "what did I miss" or a daily summary of their WhatsApp.
+description: Summarize your WhatsApp chats and groups into who is waiting for a reply, money and deadlines, changes of plans and group news, with Turbo Notify. Use when the person asks for a summary, digest, recap, catch-up, "what did I miss", "what needs me today" or a daily summary of their WhatsApp.
 ---
 
 # Summarize WhatsApp
@@ -26,9 +26,11 @@ Short, no filler, only what you read; never guess what an image, voice note or e
 2. **Needs you**: who is waiting, for what and by when. Then **Money and deadlines**, **Plans and changes**, **Groups** (one line for each with something worth knowing) and **Be careful**.
 3. One line on what could not be read (voice notes need transcription, whatever the period; images without a caption).
 
+Morning reading ("what needs me today"): read the same way and answer with only **Needs you** and **Money and deadlines**, what is due today first, then the closing line.
+
 ## Close
 
-- Add one line from `get_usage`: how long text is kept now, the plan maximum (`content_retention_max_hours`) or that this is it, and `content_retention_settings_url` to change it. Below the maximum, say a longer period also keeps text not yet removed; at the maximum, that choosing a shorter period also removes older text. Without `content_retention_max_hours`, add no line. Give only addresses that `get_usage` returned: without `content_retention_settings_url`, leave the link out; without `plans_info_url`, leave out the other plans sentence. Never write an address yourself.
+- Add one line from `get_usage`: how long text is kept now, the plan maximum (`content_retention_max_hours`) or that this is it, and `content_retention_settings_url` to change it. Below the maximum, say a longer period also keeps text not yet removed; at the maximum, that choosing a shorter period also removes older text. Without `content_retention_max_hours`, add no line. With `content_retention_welcome_ends_at`, say this longer period ends on that date and that `content_retention_after_welcome_hours` hours are kept after it. Give only addresses that `get_usage` returned: without `content_retention_settings_url`, leave the link out; without `plans_info_url`, leave out the other plans sentence. Never write an address yourself.
 - Only if messages of the period had expired, or the person asks to keep text longer than the maximum, and `longer_retention_on_other_plans` is true, add one sentence: other plans keep text longer (`plans_info_url`). Never mention amounts and never offer a plan change.
 - This line and its links are for the person only: never put them in a WhatsApp message, to a contact or a group. A summary they ask you to post goes out without them (`send-whatsapp-messages`).
 - Offer one next step: a draft reply for the most urgent item (send only after a clear yes) or a scheduled summary.
