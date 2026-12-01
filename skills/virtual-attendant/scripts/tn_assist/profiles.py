@@ -24,7 +24,7 @@ ADMIN_READ_TOOLS = (
     "get_contact_quota", "get_usage", "list_events",
 )  # fmt: skip
 SUPPORTED = ("claude-code", "codex", "api")
-Role = Literal["contact", "compaction", "admin", "attendant"]
+Role = Literal["contact", "compaction", "admin", "attendant", "owner", "errand"]
 Harness = Literal["claude-code", "codex", "api"]
 _KEEP = ("HOME", "PATH", "LANG", "LC_ALL", "TMPDIR", "USER", "LOGNAME", "SHELL", "TERM")
 KEEP_PREFIXES = ("ANTHROPIC_", "OPENAI_", "CLAUDE_CONFIG", "XDG_", "TN_LLM_")
@@ -54,7 +54,11 @@ def _base_env(source: Mapping[str, str]) -> dict[str, str]:
 
 
 def _has_tools(role: Role) -> bool:
-    return role in ("admin", "attendant")
+    return role in (
+        "admin",
+        "attendant",
+        "owner",
+    )  # the errand turn, like the customer turn, has none
 
 
 def build_child(

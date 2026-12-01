@@ -19,6 +19,8 @@ from tn_assist.apply import (
     parse_compaction,
     parse_decision,
 )
+from tn_assist.assistant import apply_errand_decision, apply_owner_decision, run_owner_item
+from tn_assist.assistant_pack import parse_errand_decision, parse_owner_decision
 from tn_assist.commands import authorize, is_read_only, parse_command
 from tn_assist.config import load_config
 from tn_assist.console import capture_text, run_command
@@ -75,6 +77,10 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
         apply_compaction(ws, item, parse_compaction(raw), now)
         complete(ws, item.id)
         return []
+    if item.kind == "owner":
+        return apply_owner_decision(ws, item, parse_owner_decision(raw), now)
+    if item.kind == "errand":
+        return apply_errand_decision(ws, item, parse_errand_decision(raw), now)
     role: Literal["contact", "admin", "attendant"] = item.kind
     decision = parse_decision(role, raw)
     actions: list[Action] = []
@@ -113,7 +119,11 @@ class ConsoleOutcome:
 
 
 def run_console_item(ws: Workspace, item: WorkItem, now: datetime) -> ConsoleOutcome:
-    """Run each command line of an administrator or attendant item; free text is left to a model."""
+    """Run each command line of an administrator, attendant or owner item; free text is left to a
+    model."""
+    if item.kind == "owner":
+        owner_actions, needs_model = run_owner_item(ws, item, now)
+        return ConsoleOutcome(owner_actions, needs_model)
     role: Literal["admin", "attendant"] = "admin" if item.kind == "admin" else "attendant"
     actor = item.contact or "self"
     to = actor if item.kind == "admin" else "self"

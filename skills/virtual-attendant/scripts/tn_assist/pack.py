@@ -521,4 +521,13 @@ def build_pack(
         return _console_pack(ws, item, policy, ATTENDANT_CONTRACT, about=about, boundary=boundary)
     if item.kind == "compaction":
         return _compaction_pack(ws, item, policy)
+    if item.kind in ("owner", "errand"):
+        from tn_assist import assistant_pack  # the personal assistant's packs import this module
+
+        build = (
+            assistant_pack.build_owner_pack
+            if item.kind == "owner"
+            else assistant_pack.build_errand_pack
+        )
+        return build(ws, item, now=now)
     raise ValueError(f"no pack for kind {item.kind!r}")

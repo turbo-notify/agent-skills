@@ -36,7 +36,14 @@ from tn_assist.apply import (
     hand_over_undelivered,
     report_failure,
 )
-from tn_assist.config import load_config
+from tn_assist.assistant import (
+    after_delivery,
+    errand_answerable,
+    guard_delivery,
+    on_undelivered,
+    run_clock,
+)
+from tn_assist.config import load_config, profile_of
 from tn_assist.deliver import expand, outbox_add, outbox_done, outbox_pending, outbox_update
 from tn_assist.events import Event, parse_events
 from tn_assist.i18n import Lang, t
@@ -63,7 +70,7 @@ from tn_assist.version import fetch_latest
 from tn_assist.workflow import apply_decision_text, run_console_item
 
 EVENT_TYPES = ("message.received", "message.replied", "message.sent")
-KINDS = ("contact", "admin", "attendant", "compaction")
+KINDS = ("contact", "admin", "attendant", "compaction", "owner", "errand")
 MAX_ATTEMPTS = 5
 #: An answer the helper refuses is asked for once more at the next cycle; the second refusal sends
 #: the customer to a person (the rule of references/contact-turn.md, for the unattended runner too).
@@ -310,6 +317,11 @@ def _attempt(api: Api, number_ref: str, op: dict[str, Any]) -> None:
 
 def _tell_undelivered(ws: Workspace, op: dict[str, Any], error: ApiError, now: datetime) -> bool:
     """Hand a customer whose answer will never arrive to a person. False for a team notice."""
+    if op.get("errand"):
+        cause = error.code or str(error.status)
+        notices = on_undelivered(ws, op, cause)
+        outbox_add(ws, expand(ws, notices, seed=f"undelivered-{op['idempotency_key']}"), now=now)
+        return False  # an errand's failure is the owner's notice, not a refused customer
     if not op.get("contact"):
         return False
     cause = error.code or str(error.status)
@@ -352,6 +364,10 @@ def _execute(
             continue
         hold = op.get("not_before")
         if hold and parse_iso(hold) > now:
+            continue
+        if not guard_delivery(ws, op):
+            outbox_done(ws, op)  # the errand ended or the owner stepped in: it must not go now
+            _log(ws, "delivery_dropped", reason="errand_closed")
             continue
         waited = 0
         while True:
@@ -403,6 +419,7 @@ def _execute(
                     outbox_add(ws, expand(ws, notices, seed=f"failure-{cause}"), now=now)
                 break
             outbox_done(ws, op)
+            after_delivery(ws, op, now)
             report.sent += 1
             break
     return refused
@@ -474,10 +491,15 @@ def _process(
         _keep_text(cfg, api, item)  # a person may ask the console about it later
         complete(ws, item.id)  # paused, handed off or opted out: no model, no reply
         return
-    if item.kind in ("contact", "admin", "attendant"):
+    if item.kind == "errand" and not errand_answerable(ws, item):
+        complete(
+            ws, item.id
+        )  # the owner holds it, or it is over: what was said stays in the thread
+        return
+    if item.kind in ("contact", "admin", "attendant", "owner", "errand"):
         _hydrate(cfg, api, item)  # a compaction works on text that is already stored
     actions: list[Action] = []
-    if item.kind in ("admin", "attendant"):
+    if item.kind in ("admin", "attendant", "owner"):
         outcome = run_console_item(ws, item, now)
         if outcome.actions:
             # the commands already ran and are marked handled: their answers are kept now, so a
@@ -644,9 +666,14 @@ def run_cycle(
                 )
                 release_for_retry(ws, item.id, now, delay)
             lock.heartbeat()
-        reminders = due_reminders(ws, now)
-        if reminders:
-            outbox_add(ws, expand(ws, reminders, seed=f"reminder-{utc_iso(now)[:13]}"), now=now)
+        if profile_of(load_config(ws)) == "assistant":
+            clock = run_clock(ws, now)
+            if clock:
+                outbox_add(ws, expand(ws, clock, seed=f"clock-{utc_iso(now)[:16]}"), now=now)
+        else:
+            reminders = due_reminders(ws, now)
+            if reminders:
+                outbox_add(ws, expand(ws, reminders, seed=f"reminder-{utc_iso(now)[:13]}"), now=now)
         config = load_config(ws)
         notice = version_check(
             ws, __version__, fetch_version, now, harness=config.get("harness"), lang=lang

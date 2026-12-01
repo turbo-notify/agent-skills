@@ -163,7 +163,24 @@ class Silent:
     contact: str
 
 
-Action = Union[Reply, Draft, NotifyAdmins, NotifySelfChat, Say, Silent]
+@dataclass(frozen=True)
+class ErrandSend:
+    """A message of the personal assistant to the counterpart of an errand.
+
+    Delivered only if, at the moment of sending, the errand is still open and ``to`` is its
+    counterpart (``assistant.guard_delivery``). ``not_before`` holds it, for example until morning.
+    """
+
+    errand_id: str
+    to: str
+    text: str
+    kind: str  # first | reply | nudge | thanks
+    idempotency_key: str
+    quote_message_id: str | None = None
+    not_before: str | None = None
+
+
+Action = Union[Reply, Draft, NotifyAdmins, NotifySelfChat, Say, Silent, ErrandSend]
 Guard = Callable[[Action], Action]
 
 

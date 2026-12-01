@@ -17,8 +17,8 @@ from tn_assist.paths import Workspace
 from tn_assist.store import read_json, write_json_atomic
 from tn_assist.timeutil import parse_iso, utc_iso
 
-Kind = Literal["contact", "admin", "attendant", "compaction"]
-_HYDRATED_KINDS = ("contact", "admin", "attendant")
+Kind = Literal["contact", "admin", "attendant", "compaction", "owner", "errand"]
+_HYDRATED_KINDS = ("contact", "admin", "attendant", "owner", "errand")
 MAX_EVENT_IDS = 200
 
 
