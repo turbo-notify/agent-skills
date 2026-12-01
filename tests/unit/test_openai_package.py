@@ -210,7 +210,7 @@ def test_the_listing_is_found_by_whatsapp_and_usable_on_the_first_try(archive: P
         # how long the text of received messages is kept
         "for a limited time that depends on your account",
         "every 14 days",  # WhatsApp ends the link after 14 days without use of the phone
-        "In ChatGPT you get these tools; the virtual attendant is not available there",
+        "In ChatGPT you get the tools and the chat skills; the personal assistant and the virtual attendant run in Codex or on a server",
         "not affiliated with, endorsed by or sponsored by WhatsApp or Meta",
     ):
         assert fact in long_text, f"the long description does not say: {fact}"
@@ -219,7 +219,7 @@ def test_the_listing_is_found_by_whatsapp_and_usable_on_the_first_try(archive: P
         "https://dashboard.turbonotify.com/auth/signup",
         "por um tempo limitado, que depende da sua conta",
         "a cada 14 dias",
-        "No ChatGPT você tem essas ferramentas; o atendente virtual não está disponível lá",
+        "No ChatGPT você tem as ferramentas e as skills de conversa; o assistente pessoal e o atendente virtual rodam no Codex ou num servidor",
         "não é afiliado, endossado nem patrocinado pelo WhatsApp ou pela Meta",
     ):
         assert fact in translated, f"the pt-BR description does not say: {fact}"
@@ -236,14 +236,14 @@ def test_the_listing_is_found_by_whatsapp_and_usable_on_the_first_try(archive: P
         assert phrase not in long_text and phrase not in translated
 
 
-STARTER_PROMPTS = [  # spec 2026-11-26, C7
-    "Summarize my WhatsApp: who is waiting for a reply, plus payments and deadlines.",
-    "Every day at 7 pm, summarize my WhatsApp and list what I still have to answer.",
-    "Twice a day, at 7 am and 7 pm, recap what is new in my WhatsApp groups and chats.",
+STARTER_PROMPTS = [  # spec 2026-12-01: the three uses, each possible inside ChatGPT
+    "Summarize my WhatsApp and plan my day: who is waiting for a reply, plus payments and deadlines.",
+    "Write to the clinic on WhatsApp to ask for an appointment next Tuesday afternoon. I will approve the message first.",
+    "Draft replies to my customers' WhatsApp questions for me to approve.",
 ]
 
 
-def test_every_manifest_offers_the_three_summary_starter_prompts(archive: Path) -> None:  # AC11
+def test_every_manifest_offers_the_three_starter_prompts(archive: Path) -> None:  # AC11
     interface = listing_manifest(archive)["extensions"]["com.openai"]["interface"]
     codex = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
     root = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
@@ -282,7 +282,7 @@ def test_the_listing_puts_the_summary_first_and_sells_nothing(archive: Path) -> 
         for section in sections:
             assert "WhatsApp" in section, f"a section does not name WhatsApp: {section[:60]!r}"
         assert not re.search(
-            r"\b(?:price|pricing|plans?|trial|upgrade|subscri\w*|preços?|planos?|assinatura\w*|"
+            r"\b(?:price|pricing|plans?(?! (?:your|the|my) day)|trial|upgrade|subscri\w*|preços?|planos?|assinatura\w*|"
             r"teste grátis)\b",
             text,
             re.IGNORECASE,
