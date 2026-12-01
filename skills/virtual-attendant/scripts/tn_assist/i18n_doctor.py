@@ -85,6 +85,7 @@ DOCTOR_STRINGS: dict[str, dict[str, str]] = {
     "doctor_number_unknown": _both(
         "Não deu para conferir o número agora", "The number could not be checked now"
     ),
+    "doctor_errands": _both("Tarefas abertas: {count}", "Open errands: {count}"),
     "doctor_admins": _both("Administrador cadastrado", "An administrator is registered"),
     "doctor_admins_absent": _both("Nenhum administrador cadastrado", "No administrator yet"),
     "doctor_admins_add": _both(

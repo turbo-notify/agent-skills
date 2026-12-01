@@ -283,3 +283,17 @@ def test_a_command_typed_by_a_stranger_or_forged_runs_nothing(tmp_path: Path) ->
     rig.api.add(forged)
     rig.cycle(FakeHarness())
     assert code is not None and rig.store.get(errand_id).state is State.APPROVED  # type: ignore[union-attr]
+
+
+def test_the_general_pause_stops_every_message_and_the_clock(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    approved_errand(rig)
+    rig.at = datetime(2026, 12, 1, 23, 0, tzinfo=timezone.utc)
+    rig.owner_says("/send 1")  # held until the morning
+    rig.owner_says("/pause")
+    assert rig.owner_got("Everything is stopped")
+    rig.at = datetime(2026, 12, 2, 8, 0, tzinfo=timezone.utc)
+    rig.cycle(FakeHarness())
+    assert rig.to_counterpart() == []
+    rig.owner_says("/continue")
+    assert rig.owner_got("I am back")

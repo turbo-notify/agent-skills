@@ -295,6 +295,13 @@ def _cmd_cancel(ws: Workspace, args: str, now: datetime) -> list[Action]:
 
 
 def _cmd_pause(ws: Workspace, args: str, now: datetime) -> list[Action]:
+    if not args.strip():  # no number: the whole assistant stops talking
+        config = load_config(ws)
+        config["paused"] = True
+        save_config(ws, config)
+        for open_errand in store_of(ws).open():
+            drop_outbox_for(ws, open_errand.card.counterpart_number)
+        return [_say(ws, "paused_all")]
     errand, _ = _errand_by(ws, args)
     if errand is None or errand.state not in LIVE:
         return [_say(ws, "no_errand", n=args.split()[0] if args.split() else "?")]
@@ -304,6 +311,11 @@ def _cmd_pause(ws: Workspace, args: str, now: datetime) -> list[Action]:
 
 
 def _cmd_continue(ws: Workspace, args: str, now: datetime) -> list[Action]:
+    if not args.strip():
+        config = load_config(ws)
+        config["paused"] = False
+        save_config(ws, config)
+        return [_say(ws, "resumed_all")]
     errand, instruction = _errand_by(ws, args)
     if errand is None or errand.state not in LIVE:
         return [_say(ws, "no_errand", n=args.split()[0] if args.split() else "?")]
@@ -459,8 +471,9 @@ def apply_owner_decision(
 
 
 def errand_answerable(ws: Workspace, item: WorkItem) -> bool:
-    """A model turn is worth running only while the ball is in the assistant's court."""
-    if item.contact is None:
+    """A model turn is worth running only while the ball is in the assistant's court, and not
+    while the owner has paused the whole assistant."""
+    if item.contact is None or load_config(ws).get("paused"):
         return False
     errand = store_of(ws).for_counterpart(item.contact)
     return errand is not None and errand.state in (State.APPROVED, State.CONTACTING, State.WAITING)
@@ -593,9 +606,10 @@ def run_clock(ws: Workspace, now: datetime) -> list[Action]:
     """Follow-ups, silences and deadlines. A nudge is queued once, as a turn of the errand."""
     store = store_of(ws)
     actions: list[Action] = []
+    paused = bool(load_config(ws).get("paused"))
     for due in store.due(now):
         errand = store.get(due.errand_id)
-        if errand is None:
+        if errand is None or (paused and due.action in ("nudge", "silence")):
             continue
         try:
             if due.action == "expire_draft":
@@ -626,6 +640,8 @@ def guard_delivery(ws: Workspace, op: dict[str, Any]) -> bool:
     errand_id = op.get("errand")
     if not errand_id:
         return True
+    if load_config(ws).get("paused"):
+        return False
     errand = store_of(ws).get(str(errand_id))
     if errand is None or op.get("to") != errand.card.counterpart_number:
         return False

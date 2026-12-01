@@ -45,9 +45,14 @@ _CVV = re.compile(r"\b(?:cvv|cvc|cvv2|security code|codigo de seguranca)\b[^0-9]
 _SECRET_VALUE = re.compile(
     r"\b(?:senha|password|passcode|pin|palavra[- ]passe)\b\s*(?:e|is|:|=|-)\s*\S*[0-9a-z]{4,}",
 )
-_ONE_TIME_CODE = re.compile(
-    r"\b(?:codigo|code|token|otp|2fa)\b(?:\s+de\s+\w+|\s+of\s+\w+|\s+\w+)?\s*(?:e|is|:|=|-)\s*"
-    r"[0-9]{4,8}\b"
+_CODE_WORD = r"(?:codigo|code|token|otp|2fa|pin|senha|password|passcode)"
+# A run of 4 to 8 digits near one of those words, in either order and with or without "is" or
+# a colon between them: a one-time code, a PIN or a password made of digits.
+_CODE_AFTER = re.compile(rf"\b{_CODE_WORD}\b[^0-9]{{0,30}}(?<![0-9])[0-9]{{4,8}}(?![0-9])")
+_CODE_BEFORE = re.compile(rf"(?<![0-9])[0-9]{{4,8}}(?![0-9])[^0-9]{{0,20}}\b{_CODE_WORD}\b")
+# "zip code 90210", "area code 1199", "promo code 2026" name a place or an offer, not a secret.
+_PUBLIC_CODE = re.compile(
+    r"\b(?:zip|postal|post|area|country|promo|promocional|discount|coupon|cupom|ddd|cep)\b[^0-9]{0,12}$"
 )
 BIRTH_YEAR_FLOOR = 1900
 RECENT_YEARS = 3  # a date this many years back or older, with a 4 digit year, reads as a birth date
@@ -103,8 +108,12 @@ def _has_secret(text: str) -> bool:
     folded = _fold(text)
     if _CREDENTIAL.search(text) or _CVV.search(folded):
         return True
-    if _SECRET_VALUE.search(folded) or _ONE_TIME_CODE.search(folded):
+    if _SECRET_VALUE.search(folded):
         return True
+    for pattern in (_CODE_AFTER, _CODE_BEFORE):
+        for match in pattern.finditer(folded):
+            if not _PUBLIC_CODE.search(folded[max(0, match.start() - 16) : match.start()]):
+                return True
     for match in _CARD_RUN.finditer(text):
         raw = match.group(0)
         digits = _digits(raw)

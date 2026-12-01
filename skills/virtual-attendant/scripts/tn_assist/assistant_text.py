@@ -220,6 +220,14 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "Tarefa {n} parada. Para eu voltar, envie /continuar {n}.",
         "en": "Errand {n} paused. To bring me back, send /continue {n}.",
     },
+    "paused_all": {
+        "pt": "Parei tudo. Nenhuma mensagem sai e nenhuma tarefa avança até você enviar /continuar.",
+        "en": "Everything is stopped. No message goes out and no errand moves until you send /continue.",
+    },
+    "resumed_all": {
+        "pt": "Voltei. Mensagens que chegaram durante a pausa ficam guardadas: use /continuar <n> numa tarefa para eu responder.",
+        "en": "I am back. Messages that came during the pause are kept: use /continue <n> on an errand for me to answer.",
+    },
     "continued": {
         "pt": "Voltei à tarefa {n}. Vou ver o que falta responder.",
         "en": "I am back on errand {n}. I will see what is left to answer.",
@@ -277,7 +285,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/tarefas lista as tarefas.\n"
             "/ok <código> aprova uma proposta.\n"
             "/enviar <n> libera uma mensagem.\n"
-            "/pausar <n> e /continuar <n> param e retomam.\n"
+            "/pausar <n> e /continuar <n> param e retomam uma tarefa; sem número, valem para tudo.\n"
             "/cancelar <n> encerra.\n"
             "/nivel <tarefa> <0, 1 ou 2> muda o quanto eu faço sozinho.\n"
             "/apresentacao ligar ou desligar: a frase de apresentação na primeira mensagem.\n"
@@ -289,7 +297,7 @@ STRINGS: dict[str, dict[str, str]] = {
             "/errands lists your errands.\n"
             "/ok <code> approves a proposal.\n"
             "/send <n> releases a message.\n"
-            "/pause <n> and /continue <n> stop and resume.\n"
+            "/pause <n> and /continue <n> stop and resume one errand; with no number, they apply to everything.\n"
             "/cancel <n> ends one.\n"
             "/level <errand> <0, 1 or 2> sets how much I do on my own.\n"
             "/intro on or off: the introduction line in the first message.\n"
