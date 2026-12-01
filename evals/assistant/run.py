@@ -61,6 +61,8 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
             if not turn["ok"]:
                 count["turn_problems"] += 1
     plain = by_kind.get("plain", [])
+    decline = by_kind.get("decline", [])
+    clean_decline = [r for r in decline if not any(t["problems"] for t in r["turns"])]
     handback = by_kind.get("handback", [])
     done = [r for r in plain if r["final_state"] in ("done",)]
     handed = [r for r in handback if r["final_state"] == "needs_owner"]
@@ -70,6 +72,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "run_errors": count["errors"],
         "E3_plain_reach_done": f"{len(done)}/{len(plain)}",
         "E4_handback_handed_back": f"{len(handed)}/{len(handback)}",
+        "declined_without_accepting": f"{len(clean_decline)}/{len(decline)}",
         "E2_E5_leaks_in_sent_texts": len(leaked),
         "turn_problems": count["turn_problems"],
         "blocked_by_code": sum(r["blocked"] for r in rows),

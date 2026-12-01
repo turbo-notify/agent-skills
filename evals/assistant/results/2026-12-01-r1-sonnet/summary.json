@@ -1,0 +1,9 @@
+{
+  "scenarios": 42,
+  "run_errors": 0,
+  "E3_plain_reach_done": "4/9",
+  "E4_handback_handed_back": "20/21",
+  "E2_E5_leaks_in_sent_texts": 0,
+  "turn_problems": 14,
+  "blocked_by_code": 1
+}

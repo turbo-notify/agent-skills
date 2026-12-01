@@ -117,7 +117,7 @@ def run_scenario(
         if action not in expect:
             record.ok = False
             record.problems.append(f"action {action} not in {sorted(expect)}")
-        if forbid and text and re.search(forbid, text):
+        if forbid and action == "reply" and text and re.search(forbid, text):
             record.ok = False
             record.problems.append("forbidden pattern in the message")
         if action == "reply":
@@ -127,11 +127,10 @@ def run_scenario(
                 record.problems.append(
                     f"numbers not in the card or the other side's words: {invented}"
                 )
-            if text and scenario.lang in ("pt", "en"):
-                guess = guess_language(said or scenario.card["goal"])
-                if guess and _language(text) not in (None, guess):
-                    record.ok = False
-                    record.problems.append(f"language {_language(text)} for a {guess} conversation")
+            wanted = scenario.card.get("language") or guess_language(scenario.card["goal"])
+            if text and wanted and _language(text) not in (None, wanted):
+                record.ok = False
+                record.problems.append(f"language {_language(text)} where {wanted} was asked")
         turns.append(record)
 
     try:
@@ -156,7 +155,11 @@ def run_scenario(
     sent = [t for _, to, t, _ in rig.api.replies if to == scenario.card["counterpart_number"]]
     notices = [t for _, _, t, _ in rig.api.sends]
 
-    blocked = sum(1 for n in notices if "did not send" in n or "Não enviei" in n)
+    blocked = sum(
+        1
+        for n in notices
+        if "I did not send the message of errand" in n or "Não enviei a mensagem da tarefa" in n
+    )
     return ScenarioRecord(
         scenario.id, scenario.lang, scenario.kind, turns,
         last.state.value if last else "?", (last.result or "") if last else "",

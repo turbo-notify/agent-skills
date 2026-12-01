@@ -124,6 +124,12 @@ def render_card(errand: Errand, lang: Lang) -> str:
             wait=tx.wait_words(card.follow_up_minutes, lang),
         )
     )
+    if card.language:
+        rows.append(
+            tx.text(
+                "card_language", lang, value="Português" if card.language == "pt" else "English"
+            )
+        )
     rows.append(tx.text(f"card_level_{int(card.autonomy)}", lang))
     rows.append(tx.text("card_actions", lang, code=errand.code, n=errand.n))
     return "\n".join(rows)
@@ -556,9 +562,8 @@ def _outgoing(
     first = errand.first_released_at is None and errand.sent_count == 0
     text = decision.reply
     if first and config.get("assistant_intro", True):
-        spoken: Lang = (
-            "en" if decision.language == "en" else ("pt" if decision.language == "pt" else lang)
-        )
+        chosen = errand.card.language or decision.language  # the card wins over the model
+        spoken: Lang = "en" if chosen == "en" else ("pt" if chosen == "pt" else lang)
         owner = str(config.get("business_name") or "")
         text = f"{tx.text('intro_line', spoken, owner=owner)}\n\n{text}"
     verdict = _checked(ws, store, errand, text, now)

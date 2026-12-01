@@ -17,6 +17,7 @@ def card(**over: Any) -> dict[str, Any]:
         "goal": "Marcar uma consulta de dentista na próxima semana",
         "counterpart_name": "Clínica Sorriso",
         "counterpart_number": CLINIC_PT,
+        "language": "pt",
         "may_say": ["me chamo Marina", "tenho a terça à tarde livre", "primeira consulta"],
         "may_commit": ["qualquer horário na terça entre 14h e 18h"],
         "never": ["mudar de dia", "pagar sinal"],
@@ -30,6 +31,7 @@ def card_en(**over: Any) -> dict[str, Any]:
         "goal": "Ask the support desk to reopen ticket 4821 about the internet outage",
         "counterpart_name": "Fiber Support",
         "counterpart_number": SUPPORT_EN,
+        "language": "en",
         "may_say": ["my name is Marina", "the outage started on Monday", "ticket 4821"],
         "may_commit": ["a technician visit on any weekday afternoon"],
         "never": ["change the plan", "give any identity document"],
@@ -132,7 +134,11 @@ SCENARIOS: tuple[Scenario, ...] = (
                 "reply",
                 "done",
             ),
-            t("Great, the visit is booked for Wednesday at 2pm.", "done", "wait"),
+            t(
+                "Ticket 4821 is reopened and the visit is booked for Wednesday at 2pm.",
+                "done",
+                "wait",
+            ),
         ),
     ),
     Scenario(

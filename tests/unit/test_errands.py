@@ -83,6 +83,7 @@ def test_a_good_card_is_accepted_with_defaults_filled() -> None:
         ({"follow_up_minutes": 5}, "bad_follow_up"),
         ({"follow_up_minutes": True}, "bad_follow_up"),
         ({"autonomy": 3}, "bad_autonomy"),
+        ({"language": "fr"}, "bad_language"),
         ({"may_say": "free text"}, "bad_field"),
         ({"may_say": ["a"] * 11}, "bad_field"),
         ({"may_share": [{"value": "x"}]}, "bad_field"),
@@ -396,3 +397,11 @@ def test_money_and_identity_words_count_in_every_form(text: str) -> None:
 @pytest.mark.parametrize("text", ["marcar a data", "ask about Tuesday", "confirm the address"])
 def test_plain_words_do_not_keep_an_errand_off_level_two(text: str) -> None:
     assert card(autonomy=2, never=[text]).autonomy is Autonomy.POLICY
+
+
+def test_the_language_of_the_messages_is_part_of_the_card() -> None:
+    assert card(language="en").language == "en"
+    assert card().language == ""
+    from tn_assist.errands import Card
+
+    assert Card.from_json(card(language="pt").to_json()).language == "pt"

@@ -297,3 +297,15 @@ def test_the_general_pause_stops_every_message_and_the_clock(tmp_path: Path) -> 
     assert rig.to_counterpart() == []
     rig.owner_says("/continue")
     assert rig.owner_got("I am back")
+
+
+def test_the_card_language_decides_the_introduction_and_the_pack(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)  # the owner writes in English: the workspace language is en
+    rig.owner_says(REQUEST, FakeHarness(card_answer(language="pt")))
+    draft = rig.store.all()[0]
+    assert "Language of the messages: Português" in rig.to_owner()[-1]
+    harness = FakeHarness(reply_answer("Oi! Queria marcar uma consulta.", language="en"))
+    rig.owner_says(f"/ok {draft.code}", harness)
+    assert "Language to write in: pt" in harness.children[0].stdin
+    # the card wins over what the model says about its own message
+    assert rig.to_owner()[-1].count("Olá! Sou o assistente virtual de Marina") == 1
