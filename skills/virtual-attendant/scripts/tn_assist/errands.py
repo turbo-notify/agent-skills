@@ -130,8 +130,10 @@ _CARD_KEYS = frozenset(
         "deadline",
         "follow_up_minutes",
         "autonomy",
+        "language",
     }
 )
+LANGUAGES = ("pt", "en")
 
 
 @dataclass(frozen=True)
@@ -154,6 +156,9 @@ class Card:
     deadline: str = ""  # UTC, filled by validate_card
     follow_up_minutes: int = FOLLOW_UP_DEFAULT_MINUTES
     autonomy: Autonomy = Autonomy.APPROVE
+    language: str = (
+        ""  # the language to write to the counterpart in; empty: the language of the goal
+    )
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -167,6 +172,7 @@ class Card:
             "deadline": self.deadline,
             "follow_up_minutes": self.follow_up_minutes,
             "autonomy": int(self.autonomy),
+            "language": self.language,
         }
 
     @classmethod
@@ -184,6 +190,7 @@ class Card:
             deadline=str(data.get("deadline", "")),
             follow_up_minutes=int(data.get("follow_up_minutes", FOLLOW_UP_DEFAULT_MINUTES)),
             autonomy=Autonomy(int(data.get("autonomy", Autonomy.APPROVE))),
+            language=str(data.get("language") or ""),
         )
 
     def involves_money_or_identity(self) -> bool:
@@ -274,6 +281,9 @@ def validate_card(
         autonomy = Autonomy(raw.get("autonomy", Autonomy.APPROVE))
     except ValueError as error:
         raise CardError("bad_autonomy", "the level must be 0, 1 or 2") from error
+    language = raw.get("language") or ""
+    if language not in ("", *LANGUAGES):
+        raise CardError("bad_language", "the language must be pt or en")
     card = Card(
         goal=goal,
         counterpart_name=name,
@@ -285,6 +295,7 @@ def validate_card(
         deadline=utc_iso(deadline),
         follow_up_minutes=follow_up,
         autonomy=autonomy,
+        language=str(language),
     )
     if card.autonomy is Autonomy.POLICY and card.involves_money_or_identity():
         raise CardError("autonomy_too_high", "money or identity never runs on its own")

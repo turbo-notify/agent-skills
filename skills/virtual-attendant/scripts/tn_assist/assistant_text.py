@@ -30,6 +30,14 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "Prazo: {deadline}. Espero {wait} antes de cobrar uma resposta.",
         "en": "Deadline: {deadline}. I wait {wait} before asking for an answer.",
     },
+    "card_language": {
+        "pt": "Idioma das mensagens: {value}.",
+        "en": "Language of the messages: {value}.",
+    },
+    "card_reason_bad_language": {
+        "pt": "o idioma das mensagens precisa ser português ou inglês.",
+        "en": "the language of the messages must be Portuguese or English.",
+    },
     "card_level_0": {
         "pt": "Nível: escrevo o rascunho e você envia pelo próprio chat.",
         "en": "Level: I write the draft and you send it yourself from the chat.",
