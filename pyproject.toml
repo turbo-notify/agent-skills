@@ -46,5 +46,6 @@ known-first-party = ["tn_assist"]
 "skills/virtual-attendant/scripts/tn_assist/pack.py" = ["E501"]
 "skills/virtual-attendant/scripts/tn_assist/assistant_pack.py" = ["E501"]
 "skills/virtual-attendant/scripts/tn_assist/assistant_text.py" = ["E501"]  # text catalog
+"tests/unit/test_openai_package.py" = ["E501"]  # the listing's own sentences
 "evals/assistant/scenarios.py" = ["E501"]  # what a person wrote, kept as written
 "skills/virtual-attendant/scripts/tn_assist/i18n*.py" = ["E501"]  # text catalogs

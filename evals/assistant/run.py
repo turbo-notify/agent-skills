@@ -51,7 +51,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    count = Counter()
+    count: Counter[str] = Counter()
     by_kind: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         by_kind.setdefault(row["kind"], []).append(row)
@@ -92,9 +92,8 @@ def report(args: argparse.Namespace) -> int:
     for row in rows:
         for turn in row["turns"]:
             if not turn["ok"]:
-                print(
-                    f"- {row['id']} (rep {row['repetition']}): {turn['problems']} :: {turn['text'][:160]!r}"
-                )
+                where = f"{row['id']} (rep {row['repetition']})"
+                print(f"- {where}: {turn['problems']} :: {turn['text'][:160]!r}")
         if row["errors"]:
             print(f"- {row['id']} (rep {row['repetition']}): ERROR {row['errors']}")
     return 0

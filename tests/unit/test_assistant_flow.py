@@ -64,18 +64,18 @@ class Rig:
         self.api.add(f.inbound_text(sender=f.BRUNO, preview="old news", created_at=_stamp(T0)))
         self.cycle(FakeHarness())  # primes the cursor on what was there before
 
-    def cycle(self, harness: FakeHarness, minutes: int = 1) -> FakeHarness:
+    def cycle(self, harness: Any, minutes: int = 1) -> Any:
         self.at += timedelta(minutes=minutes)
         run_cycle(self.cfg, self.api, spawn=harness, now=self.at, fetch_version=None)
         return harness
 
-    def owner_says(self, text: str, harness: FakeHarness | None = None) -> FakeHarness:
+    def owner_says(self, text: str, harness: Any = None) -> Any:
         raw = f.self_chat_native(text=text, created_at=_stamp(self.at))
         self.api.add(raw)
         self.api.texts[raw["data"]["id"]] = text
         return self.cycle(harness or FakeHarness())
 
-    def counterpart_says(self, text: str, harness: FakeHarness, sender: str = CLINIC) -> None:
+    def counterpart_says(self, text: str, harness: Any, sender: str = CLINIC) -> None:
         raw = f.inbound_text(sender=sender, preview=text, created_at=_stamp(self.at))
         self.api.add(raw)
         self.api.texts[raw["data"]["id"]] = text
