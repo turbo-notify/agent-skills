@@ -75,9 +75,16 @@ DASHES = re.compile("[–—]")
 # The attendant and the skills that guide an agent through the WhatsApp tools in a chat.
 CHAT_SKILLS = tuple(
     f"skills/{name}"
-    for name in ("summarize-whatsapp", "get-started-with-whatsapp", "send-whatsapp-messages")
+    for name in (
+        "summarize-whatsapp",
+        "get-started-with-whatsapp",
+        "send-whatsapp-messages",
+        "run-whatsapp-errands",
+    )
 )
-INCLUDE_TREES = (SKILL, *CHAT_SKILLS)
+# The personal assistant runs on the attendant's helper, so both trees travel together.
+ASSISTANT = "skills/personal-assistant"
+INCLUDE_TREES = (SKILL, ASSISTANT, *CHAT_SKILLS)
 # Inside the skill, what belongs to another vendor's runtime.
 EXCLUDE_FILES = frozenset(
     {

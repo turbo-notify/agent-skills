@@ -9,6 +9,7 @@ twice.
 from __future__ import annotations
 
 import hashlib
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -107,7 +108,10 @@ def outbox_add(ws: Workspace, ops: list[dict[str, Any]], *, now: datetime | None
     for op in ops:
         path = ws.path("outbox", f"{op['idempotency_key']}.json")
         if not path.exists():
-            write_json_atomic(path, {**op, "queued_at": stamp, "attempts": 0})
+            # ``seq`` keeps the order in which deliveries were queued, inside one second too
+            write_json_atomic(
+                path, {**op, "queued_at": stamp, "attempts": 0, "seq": time.monotonic_ns()}
+            )
 
 
 def outbox_update(ws: Workspace, op: dict[str, Any], **changes: Any) -> None:
@@ -118,8 +122,12 @@ def outbox_pending(ws: Workspace) -> list[dict[str, Any]]:
     folder = ws.path("outbox")
     if not folder.is_dir():
         return []
-    rows = [read_json(p, None) for p in sorted(folder.glob("*.json"))]
-    return [r for r in rows if isinstance(r, dict)]
+    rows = [
+        r
+        for r in (read_json(p, None) for p in sorted(folder.glob("*.json")))
+        if isinstance(r, dict)
+    ]
+    return sorted(rows, key=lambda r: (str(r.get("queued_at", "")), int(r.get("seq", 0))))
 
 
 def outbox_done(ws: Workspace, op: dict[str, Any]) -> None:

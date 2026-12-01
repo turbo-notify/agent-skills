@@ -23,7 +23,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import openai_package as pkg  # noqa: E402
 
-NAMES = ("summarize-whatsapp", "get-started-with-whatsapp", "send-whatsapp-messages")
+NAMES = (
+    "summarize-whatsapp",
+    "get-started-with-whatsapp",
+    "send-whatsapp-messages",
+    "run-whatsapp-errands",
+)
 TOOLS_DIR = ROOT.parent / "public-mcp-server" / "src" / "interfaces" / "mcp" / "tools"
 ATTENDANT = ROOT / "skills" / "virtual-attendant"
 # What an agent may not say about plans (spec 2026-11-26, section F and AC6): an amount, a plan
