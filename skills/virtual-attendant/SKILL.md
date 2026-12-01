@@ -55,7 +55,7 @@ If it is not clear which one, ask.
 
 ## Never
 
-- Answer in a group, or message someone who has not written first.
+- Answer in a group, or message someone who has not written first. (Writing first exists only in the personal assistant, a separate skill, and only inside an errand its owner approved. One number runs one of the two, never both.)
 - Invent a price, deadline, stock level or promise. If the knowledge does not say it, escalate.
 - Work out a total, a date or what day it is: state prices and hours as the knowledge writes them.
 - Send, or let a model send, anything by a path other than the deliveries.

@@ -1,19 +1,23 @@
 # WhatsApp skills for AI agents, with Turbo Notify
 
-Use your own WhatsApp number from your AI agent: send and read messages, and run a virtual attendant that answers your
+Use your own WhatsApp number from your AI agent: summarize your chats and plan your day, run errands for you (book an
+appointment, ask someone a question, follow up and bring the answer back), and run a virtual attendant that answers your
 customers. Works with Claude Code, Claude Desktop and Cowork, Codex and the Antigravity CLI, and with any agent that
 reads the Agent Skills format. The Turbo Notify MCP server ([docs](https://docs.turbonotify.com/en/agents/mcp-server/))
 connects the agent to your number.
 
 In ChatGPT, the tools are in the plugin directory: search for Turbo Notify under Plugins, install it and sign in
-([guide](https://docs.turbonotify.com/en/agents/chatgpt/)). ChatGPT gets the tools, not the virtual attendant, which runs
-on your computer in Claude Code or Codex.
+([guide](https://docs.turbonotify.com/en/agents/chatgpt/)). ChatGPT gets the tools and the chat skills: summaries and
+plans, and errands you approve message by message. The personal assistant that waits for answers and the virtual attendant
+run on your computer in Claude Code or Codex, or on a server.
 
 ## Skills
 
 | Skill | What it does |
 |---|---|
 | `summarize-whatsapp` | Summarizes your WhatsApp chats and groups into who is waiting for a reply, money and deadlines, changes of plans and group news. It only reads. If your assistant can schedule tasks, it can set the summary once or twice a day, after you confirm that the run cannot act on your account. |
+| `run-whatsapp-errands` | Runs an errand for you on WhatsApp from your own number: book an appointment, ask a question, follow up. You approve each message and come back to read the answer. Works in a chat with no helper, ChatGPT included. |
+| `personal-assistant` | The same errands, on their own: it writes to the one person you name, waits for the answer, reminds twice at most and tells you the result in your own chat with yourself. You approve the errand and, by default, each message. Runs with the helper in Claude Code, Codex or on a server. |
 | `virtual-attendant` | Serves a business's customers on WhatsApp: answers in the customer's language, remembers each customer, calls a person when it should, and takes commands from administrators and attendants on WhatsApp itself. |
 
 Customer guides (Portuguese and English): [WhatsApp virtual attendant](https://docs.turbonotify.com/en/guides/virtual-attendant/),
@@ -61,6 +65,7 @@ a running service moves to the new version by itself. A runner you started in a 
 
 - The Turbo Notify MCP server at `https://mcp.turbonotify.com`, which the plugin declares in `.mcp.json`, `mcp.json` and `mcp_config.json` (one file for each family of agents; none holds a key or a header). You sign in with your account, or you connect your own with an API key. It runs with your account or API key permissions.
 - One folder on your computer (by default `~/.turbo-notify/attendant`) holding, for each customer, the conversation (kept 90 days by default, then deleted), short summaries of older parts of it, and a file with the facts that customer gave (name, preferences, what they asked for), plus what you taught. Turbo Notify gets no copy. `/forget` erases one customer's data, and the retention is a number you can change in `memory-policy.json`.
+- For the personal assistant, one more folder (by default `~/.turbo-notify/assistant`) with your errands: the card you approved, the conversation with the one person each errand names (kept 90 days by default) and a small log. A message from anyone else to your number is counted, not stored and not answered. Turbo Notify gets no copy.
 - Only if you install it as a service (`tn_assist service install`, macOS and Linux): a login service of your own user (a launch agent in `~/Library/LaunchAgents` or a user unit in `~/.config/systemd/user`) that starts the attendant when you log in and restarts it when it stops. Its folder, `service/<number id>/` inside the data folder, holds your API key, the settings of the attendant and a small launcher, in a place only your user can read. The settings include the variables of the terminal you installed from that your agent needs to run and sign in, when they are set: names that start with `ANTHROPIC_`, `OPENAI_`, `CLAUDE_CONFIG`, `XDG_` or `TN_LLM_` (not the ones of a single login session), plus `CODEX_HOME`, `TURBO_NOTIFY_API_URL` and `TURBO_NOTIFY_MCP_URL`. On macOS the log of the service is there too. `tn_assist service uninstall` removes the service and that folder, key included.
 - The Turbo Notify API at `https://api.turbonotify.com`, called by the helper with your API key when the unattended runner or a console command sends a message.
 - One network address besides Turbo Notify: `raw.githubusercontent.com/turbo-notify/agent-skills/main/latest.json`, read about once an hour (and again after 10 minutes if a check fails) for the version check. A failure changes nothing.
@@ -71,6 +76,7 @@ a running service moves to the new version by itself. A runner you started in a 
 - It runs the `tn_assist` helper with `python3`. The helper uses only the standard library and installs no package.
 - As a service, each start runs the newest installed copy of the skill (the folder you installed from, or the plugin folders of Claude Code and Codex). With `--keep-awake` (macOS) it runs under `caffeinate`, so the computer does not sleep on its own while plugged in. Closing a laptop lid still puts it to sleep.
 - In the unattended runner (Claude Code and Codex), it starts your own `claude` or `codex` command once per customer, in a separate process with no tools, to write that customer's answer. The process gets that customer's messages, their file and the business knowledge that matches the message (the company, tone and hand-off files, plus up to three more picked by the words of the message), and nothing else.
+- The personal assistant writes only to the person named on an errand you approved with `/ok`, from your own number, and a message of an errand reaches the model without tools and without your key. A check before every send stops passwords, one-time codes, card numbers, identity documents you did not put on the card and other people's data. Whatever you type yourself in that person's chat stops the assistant for that errand.
 - The text of a customer's message goes to the model of the agent you use, under your account with that agent. It goes nowhere else.
 - The unattended runner reads your API key from the `TURBO_NOTIFY_API_KEY` variable you set for it, or, as a service, from the file written at install, and sends it only to `api.turbonotify.com`, as the sign-in of each request. It is never passed to the process that writes a customer's answer.
 - Answers go out through the Turbo Notify API with your API key, to the customer who wrote. A check before every send stops another customer's number or name, non-public text and credentials.
@@ -91,6 +97,8 @@ mcp.json               the same server, as the Agent Plugins format reads it (Co
 mcp_config.json        the same server, as Antigravity reads it
 assets/icon.png        the plugin icon
 agents/                the tool-less agent that answers a customer
+skills/personal-assistant/  errands for one person, on the attendant's helper (SKILL.md and references/)
+skills/run-whatsapp-errands/ the same errands in a chat, with your approval at each step
 skills/virtual-attendant/
   SKILL.md             the entry point the agent reads
   references/          one short file per topic (setup, tick, console, memory, privacy, ...)
@@ -99,6 +107,7 @@ skills/virtual-attendant/
 tools/release.py       version consistency check and sync
 tests/                 unit, property and security tests (Poetry, development only)
 evals/attendant/       live evaluation of a customer's turn on a real model, with a made-up shop
+evals/assistant/       live evaluation of the personal assistant's errands, with simulated people on the other side
 ```
 
 The helper holds the guarantees the model cannot be trusted with: who is who is decided by code from
@@ -129,6 +138,7 @@ poetry run python -m evals.attendant run                # writes evals/attendant
 poetry run python -m evals.attendant run --set refusal  # only the check on an unreadable answer
 poetry run python -m evals.attendant run --set offers   # only the check on an ok that accepts an offer
 TN_EVALS_LIVE=1 poetry run pytest evals                 # the same, as tests (skipped otherwise)
+poetry run python -m evals.assistant run --repeat 3     # the errands of the personal assistant
 ```
 
 Releases bump `VERSION`, `latest.json`, the five manifests, the helper and pyproject versions and `CHANGELOG.md` together (`tools/release.py sync`),
