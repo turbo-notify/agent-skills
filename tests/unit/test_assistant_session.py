@@ -235,3 +235,34 @@ def test_next_hands_out_an_on_hold_item_only_to_store_its_text(tmp_path: Path) -
     run(tmp_path, "ingest", "--file", page, "--now", NOW)
     _, leased = run(tmp_path, "next", "--now", NOW)
     assert leased["item"]["on_hold"] is True and leased["item"]["hydrate"]
+
+
+def test_a_delivery_refused_for_good_is_reported_and_stops_coming_back(tmp_path: Path) -> None:
+    init_assistant(tmp_path)
+    ws = Workspace.open(tmp_path, f.ORG, f.NUM)
+    from datetime import datetime, timezone
+
+    from tn_assist.errands import validate_card
+
+    now = datetime(2026, 10, 17, 12, 0, tzinfo=timezone.utc)
+    store = Errands(ws)
+    errand = store.approve_by_code(
+        store.create_draft(validate_card(CARD, connected_number=f.CONNECTED, now=now), now).code,
+        now,
+    )
+    proposal = store.add_proposal(errand.id, "Hello", "first", now)
+    release = f.self_chat_native(text=f"/send {proposal.n}")
+    item = lease(tmp_path, release)
+    text = tmp_path / "t.txt"
+    text.write_text(f"/send {proposal.n}")
+    run(tmp_path, "set-text", "--item", item["id"], "--event", release["id"], "--file", str(text))
+    _, console = run(tmp_path, "run-console", "--item", item["id"], "--now", NOW)
+    (send,) = [op for op in console["deliveries"] if op.get("errand")]
+    _, refused = run(
+        tmp_path, "delivered", "--key", send["idempotency_key"], "--refused", "not_on_whatsapp"
+    )
+    assert refused["refused"] is True
+    assert any("was not delivered" in op["text"] for op in refused["deliveries"])
+    assert store.get(errand.id).state is State.NEEDS_OWNER  # type: ignore[union-attr]
+    _, again = run(tmp_path, "reminders", "--now", NOW)
+    assert [op for op in again["deliveries"] if op.get("errand")] == []
