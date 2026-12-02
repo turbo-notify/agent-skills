@@ -25,6 +25,7 @@ Short, no filler, only what you read; never guess what an image, voice note or e
 1. The period the readable text covers, for example "Text from 06:10 to 10:10". Then, if any had expired, how many earlier messages are no longer kept, with the count for each chat, busiest first.
 2. **Needs you**: who is waiting, for what and by when. Then **Money and deadlines**, **Plans and changes**, **Groups** (one line for each with something worth knowing) and **Be careful**.
 3. One line on what could not be read (voice notes need transcription, whatever the period; images without a caption).
+4. If the person asks to plan the day, end with **Today**: the items of Needs you and Money and deadlines in the order to do them, with a time only when a message gave it, and nothing you did not read.
 
 ## Close
 

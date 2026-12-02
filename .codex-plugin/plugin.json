@@ -1,7 +1,7 @@
 {
   "name": "turbo-notify",
   "version": "1.5.20",
-  "description": "Connect your WhatsApp number to your AI agent: send and read messages, and run a virtual attendant that answers your customers.",
+  "description": "Connect your WhatsApp number to your AI agent: summarize your chats, run errands with your approval and answer customers with a virtual attendant.",
   "author": {
     "name": "Turbo Notify",
     "url": "https://turbonotify.com"
@@ -20,7 +20,7 @@
   "interface": {
     "displayName": "Turbo Notify",
     "shortDescription": "WhatsApp for your business",
-    "longDescription": "Summarize your WhatsApp chats and groups, send WhatsApp messages and read what customers wrote, from your AI agent and with your own WhatsApp number. Ask who is waiting for a reply and which payments and deadlines came up, send a message, or check whether it was delivered.\n\nThe plugin also includes the virtual attendant, a skill that answers your customers on WhatsApp from what you teach it about your business and hands the conversation to a person when it cannot help. It runs on your computer with Codex, keeps its notes in a folder you own, and starts in a mode where you approve every answer. It only answers while Codex is running on your computer.\n\nYou need a Turbo Notify account with a WhatsApp number linked in the dashboard. Sign in with that account the first time the plugin is used. The plugin works only with your WhatsApp number on Turbo Notify.",
+    "longDescription": "Summarize your WhatsApp chats and groups, send WhatsApp messages and read what customers wrote, from your AI agent and with your own WhatsApp number. Ask who is waiting for a reply and which payments and deadlines came up, send a message, or check whether it was delivered.\n\nThe plugin also includes the personal assistant, a skill that runs an errand for you on WhatsApp from your own number (book an appointment, ask a question, follow up), waits for the answer, reminds at most twice and tells you the result in your own chat. You approve each errand and, by default, each message.\n\nIt includes the virtual attendant too, a skill that answers your customers on WhatsApp from what you teach it about your business and hands the conversation to a person when it cannot help. It runs on your computer with Codex, keeps its notes in a folder you own, and starts in a mode where you approve every answer. It only answers while Codex is running on your computer.\n\nYou need a Turbo Notify account with a WhatsApp number linked in the dashboard. Sign in with that account the first time the plugin is used. The plugin works only with your WhatsApp number on Turbo Notify.",
     "developerName": "Turbo Notify",
     "category": "Productivity",
     "capabilities": [

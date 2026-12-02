@@ -293,7 +293,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "help": {
         "pt": (
             "Escreva o que precisa em uma frase, por exemplo: marcar dentista na terça à tarde com "
-            "a Clínica Sorriso, número 11 98888 7777.\n\n"
+            "a Clínica Sorriso, número 11 90000 0000.\n\n"
             "/tarefas lista as tarefas.\n"
             "/ok <código> aprova uma proposta.\n"
             "/enviar <n> libera uma mensagem.\n"
@@ -305,7 +305,7 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "en": (
             "Tell me what you need in one sentence, for example: book the dentist on Tuesday "
-            "afternoon with Clinica Sorriso, number 11 98888 7777.\n\n"
+            "afternoon with Clinica Sorriso, number 11 90000 0000.\n\n"
             "/errands lists your errands.\n"
             "/ok <code> approves a proposal.\n"
             "/send <n> releases a message.\n"
