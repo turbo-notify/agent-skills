@@ -120,8 +120,8 @@ DOCTOR_STRINGS: dict[str, dict[str, str]] = {
         "In a session: nothing runs while the app is closed",
     ),
     "doctor_service_absent": _both(
-        "Serviço não instalado: fechar o terminal para o atendimento",
-        "Service not installed: closing the terminal stops the attendant",
+        "Serviço não instalado: fechar o terminal o faz parar",
+        "Service not installed: closing the terminal stops it",
     ),
     "doctor_service_install": _both("rode `" + _INSTALL + "`", "run `" + _INSTALL + "`"),
     "doctor_service_down": _both(
@@ -140,5 +140,5 @@ DOCTOR_STRINGS: dict[str, dict[str, str]] = {
         "to keep it awake, run `" + _INSTALL + " --keep-awake`",
     ),
     "doctor_running": _both("Atendendo: último ciclo {last}", "Running: last cycle {last}"),
-    "doctor_running_not": _both("O atendente não está rodando", "The attendant is not running"),
+    "doctor_running_not": _both("Não está rodando", "It is not running"),
 }

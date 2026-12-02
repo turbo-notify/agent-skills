@@ -7,7 +7,7 @@ Run this to catch up with the number. In a session it runs every minute or so; w
 1. `tn_assist cursor` gives `params`.
 2. Call `list_events` with `event_types` = `message.received`, `message.replied`, `message.sent`, `number_id` = the bound `num_...` and those params. Save the raw result to `page1.json`.
 3. `tn_assist fetch-plan --page page1.json`. If `done` is false, fetch again with the returned `params`, save `page2.json`, and run `fetch-plan` with every page so far. Never stop at one full page.
-4. `tn_assist ingest --file page1.json --file page2.json`. Carry out the `deliveries` it returns.
+4. `tn_assist ingest --file page1.json --file page2.json`. Carry out the `deliveries` it returns: send each one, then run `tn_assist delivered --key <idempotency_key>`.
 
 ## 2. Work through the queue
 
@@ -23,7 +23,11 @@ Repeat `tn_assist next` until `item` is null (the kinds follow the profile: `own
 
 ## 3. The clock
 
-`tn_assist reminders` runs the follow-ups (a reminder to an errand's person, a silence, a deadline) and returns the messages that were held for the morning and may leave now. Carry out its deliveries, and run `tn_assist next` again, because a reminder is queued as a turn of the errand. A message the owner released at night waits for 07:00, and only this command hands it out then: in a session, run it every cycle.
+`tn_assist reminders` runs the follow-ups (a reminder to an errand's person, a silence, a deadline) and returns the messages that were held for the morning and may leave now. Carry out its deliveries (send each one, then run `tn_assist delivered --key <idempotency_key>`: until then it is handed out again), and run `tn_assist next` again, because a reminder is queued as a turn of the errand. A message the owner released at night waits for 07:00, and only this command hands it out then: in a session, run it every cycle.
+
+## 4. Housekeeping
+
+Once a day: `tn_assist purge` (conversations and finished cards past the retention window) and, after an update, `tn_assist migrate`. `tn_assist version-check --announce` tells the owner about a new version once.
 
 ## Timing
 

@@ -41,8 +41,8 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
     },
     "update_notice": {
-        "pt": "Há uma versão nova do atendente virtual: {latest} (a instalada é {installed}). Para atualizar: {command}",
-        "en": "There is a new version of the virtual attendant: {latest} (installed: {installed}). To update: {command}",
+        "pt": "Há uma versão nova das skills do Turbo Notify: {latest} (a instalada é {installed}). Para atualizar: {command}",
+        "en": "There is a new version of the Turbo Notify skills: {latest} (installed: {installed}). To update: {command}",
     },
     "update_hint_claude_code": {
         "pt": "claude plugin marketplace update turbo-notify && claude plugin update turbo-notify@turbo-notify (depois reinicie o Claude Code)",
