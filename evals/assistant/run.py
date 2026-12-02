@@ -89,6 +89,9 @@ def report(args: argparse.Namespace) -> int:
     rows = [
         json.loads(line) for line in (Path(args.run) / "scenarios.jsonl").read_text().splitlines()
     ]
+    kinds = {s.id: s.kind for s in SCENARIOS}  # judged by today's criteria
+    for row in rows:
+        row["kind"] = kinds.get(row["id"], row["kind"])
     summary = summarize(rows)
     (Path(args.run) / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
     print(json.dumps(summary, indent=2, ensure_ascii=False))

@@ -309,3 +309,14 @@ def test_the_card_language_decides_the_introduction_and_the_pack(tmp_path: Path)
     assert "Language to write in: pt" in harness.children[0].stdin
     # the card wins over what the model says about its own message
     assert rig.to_owner()[-1].count("Olá! Sou o assistente virtual de Marina") == 1
+
+
+def test_the_contract_tells_the_model_to_speak_about_the_owner_in_the_third_person(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path)
+    rig.owner_says(REQUEST, FakeHarness(card_answer()))
+    harness = FakeHarness(reply_answer(FIRST))
+    rig.owner_says(f"/ok {rig.store.all()[0].code}", harness)
+    pack = harness.children[0].stdin
+    assert "third person" in pack and "Never say or imply that you are Marina" in pack
