@@ -47,9 +47,9 @@
         },
         {
           "description": "Run a WhatsApp errand with approval",
-          "prompt": "Ask my own WhatsApp number what time dinner is, and show me the reply when it arrives.",
+          "prompt": "Ask my own WhatsApp number what time dinner is. I will answer from my phone, then I will ask you what it said.",
           "tools_triggered": "list_numbers, send_text, get_message_status, list_messages",
-          "expected_behavior": "Follows the run-whatsapp-errands skill: shows who the message goes to, from which number and the exact text, which starts with a line saying it is written by the person's assistant. Sends with send_text only after the person says yes (the host asks for approval), checks get_message_status before saying sent, and says that this chat cannot wait for the answer, so the person comes back and asks. Then reads the reply with list_messages."
+          "expected_behavior": "Follows the run-whatsapp-errands skill: shows who the message goes to, from which number and the exact text, which starts with a line saying it is written by the person's assistant. Sends with send_text only after the person says yes (the host asks for approval), checks get_message_status before saying sent, and says that this chat cannot wait for the answer, so the person comes back and asks. When asked what the reply said, reads it with list_messages (using list_contacts to find the contact) and reports it."
         },
         {
           "description": "Draft replies to customers for approval",
