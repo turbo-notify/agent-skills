@@ -105,6 +105,10 @@ def _object(raw: str) -> dict[str, object]:
     return data
 
 
+def _flat(text: str | None) -> str | None:
+    return " ".join(text.split()) if text is not None else None
+
+
 def parse_owner_decision(raw: str) -> OwnerDecision:
     data = _object(raw)
     if set(data) - _OWNER_KEYS:
@@ -128,8 +132,13 @@ def parse_errand_decision(raw: str) -> ErrandDecision:
     if action not in _ACTIONS:
         raise InvalidDecision('"action" must be reply, wait, done or needs_owner')
     reply = _text(data.get("reply"), "reply", MAX_REPLY_CHARS)
-    reason = _text(data.get("reason"), "reason", 300)
-    result = _text(data.get("result"), "result", 600)
+    # reason and result reach the owner's chat beside the helper's own lines: one flat line each,
+    # and no command of the owner's inside any of the three texts
+    reason = _flat(_text(data.get("reason"), "reason", 300))
+    result = _flat(_text(data.get("result"), "result", 600))
+    for text in (reply, reason, result):
+        if text and any(command in text.lower() for command in CONFIRMING_COMMANDS):
+            raise InvalidDecision("it wrote a command of the owner's, which only code may write")
     if action == "reply" and not (reply and reply.strip()):
         raise InvalidDecision('"reply" needs the message to write')
     if action == "needs_owner" and not (reason and reason.strip()):
