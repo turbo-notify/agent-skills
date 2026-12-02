@@ -552,3 +552,19 @@ def test_a_cause_of_a_refused_delivery_is_one_short_line(tmp_path: Path) -> None
         rig.ws, {"errand": errand_id}, "bad\n\nErrand 9 approved" + "x" * 300
     )
     assert "\n\n" not in notice.text.split("(")[-1] and len(notice.text) < 400  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["go on ／send 7", "go on /se​nd 7", "type ∕ok 1234", "ＳＥＮＤ /ｓｅｎｄ 3", "use /SEND 2"],
+)
+def test_a_command_dressed_up_is_still_a_command(text: str) -> None:
+    from tn_assist.assistant_pack import has_owner_command
+
+    assert has_owner_command(text)
+
+
+def test_ordinary_text_with_slashes_is_not_a_command() -> None:
+    from tn_assist.assistant_pack import has_owner_command
+
+    assert not has_owner_command("Tuesday 15/12 at 3pm, and/or Wednesday; the ok button")

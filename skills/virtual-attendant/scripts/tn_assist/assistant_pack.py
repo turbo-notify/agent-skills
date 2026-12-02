@@ -8,6 +8,7 @@ counterpart and has no tool and no source at all. In both, what other people wro
 from __future__ import annotations
 
 import secrets
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -105,6 +106,20 @@ def _object(raw: str) -> dict[str, object]:
     return data
 
 
+_SLASHES = str.maketrans({"\u2215": "/", "\u2044": "/", "\u29f8": "/", "\uff0f": "/"})
+
+
+def has_owner_command(text: str | None) -> bool:
+    """Whether ``text`` holds a command that only the owner may type, however it is dressed:
+    compatibility forms (a full-width slash), look-alike slashes and invisible characters are
+    folded away before the look."""
+    if not text:
+        return False
+    folded = unicodedata.normalize("NFKC", text).translate(_SLASHES)
+    folded = "".join(ch for ch in folded if unicodedata.category(ch)[0] != "C" or ch in "\n\t ")
+    return any(command in folded.casefold() for command in CONFIRMING_COMMANDS)
+
+
 def _flat(text: str | None) -> str | None:
     return " ".join(text.split()) if text is not None else None
 
@@ -117,7 +132,7 @@ def parse_owner_decision(raw: str) -> OwnerDecision:
     card = data.get("card")
     if card is not None and not isinstance(card, dict):
         raise InvalidDecision('"card" must be an object or null')
-    if reply and any(command in reply.lower() for command in CONFIRMING_COMMANDS):
+    if has_owner_command(reply):
         raise InvalidDecision("the reply wrote a confirming command, which only code may write")
     if not reply and card is None:
         raise InvalidDecision('it had neither a "reply" nor a "card"')
@@ -137,7 +152,7 @@ def parse_errand_decision(raw: str) -> ErrandDecision:
     reason = _flat(_text(data.get("reason"), "reason", 300))
     result = _flat(_text(data.get("result"), "result", 600))
     for text in (reply, reason, result):
-        if text and any(command in text.lower() for command in CONFIRMING_COMMANDS):
+        if has_owner_command(text):
             raise InvalidDecision("it wrote a command of the owner's, which only code may write")
     if action == "reply" and not (reply and reply.strip()):
         raise InvalidDecision('"reply" needs the message to write')
