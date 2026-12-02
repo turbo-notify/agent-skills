@@ -486,3 +486,16 @@ def test_a_listing_trial_needs_its_own_higher_version_and_keeps_every_limit(
             listing_overlay=_trial(longDescription="Send WhatsApp messages — now"),
             archive_version="99.0.0-listing.1",
         )
+
+
+def test_the_personal_assistant_in_the_archive_points_chatgpt_to_the_chat_skill(
+    archive: Path,
+) -> None:
+    with zipfile.ZipFile(archive) as z:
+        text = z.read("skills/personal-assistant/SKILL.md").decode()
+    head = text.split("---")[1]
+    assert "never inside a ChatGPT conversation" in head and "run-whatsapp-errands" in head
+    source = (
+        Path(__file__).resolve().parents[2] / "skills/personal-assistant/SKILL.md"
+    ).read_text()
+    assert "ChatGPT" not in source.split("---")[1]  # the source description stays free of it

@@ -120,6 +120,13 @@ def _row(label: str) -> str:
 
 REPLACEMENTS: tuple[Replacement, ...] = (
     Replacement(
+        "skills/personal-assistant/SKILL.md",
+        "and reports the result in the person's own chat. Use when",
+        "and reports the result in the person's own chat. It runs in Codex on the person's "
+        "computer or on a server they control, never inside a ChatGPT conversation: there, use "
+        "run-whatsapp-errands. Use when",
+    ),
+    Replacement(
         f"{SKILL}/SKILL.md",
         "Needs the Turbo Notify MCP server to be connected.\n",
         "It runs with Codex on the person's computer or on a server they control, never inside a "

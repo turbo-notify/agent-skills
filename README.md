@@ -21,6 +21,7 @@ run on your computer in Claude Code or Codex, or on a server.
 | `virtual-attendant` | Serves a business's customers on WhatsApp: answers in the customer's language, remembers each customer, calls a person when it should, and takes commands from administrators and attendants on WhatsApp itself. |
 
 Customer guides (Portuguese and English): [WhatsApp virtual attendant](https://docs.turbonotify.com/en/guides/virtual-attendant/),
+[personal assistant](https://docs.turbonotify.com/en/guides/personal-assistant/),
 [Agent skills](https://docs.turbonotify.com/en/agents/skills/) and
 [AI agents](https://docs.turbonotify.com/en/agents/overview/), with one page per agent.
 
