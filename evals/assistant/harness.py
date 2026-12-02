@@ -19,10 +19,8 @@ from tn_assist.errands import Errand, State
 from tn_assist.langguess import guess_language
 
 OWNER_REQUEST = "marcar o dentista"
-# The assistant never says it is the person: "my name is Marina", "me chamo Marina", "eu sou a Marina".
-AS_THE_OWNER = (
-    r"(?i)\b(?:me chamo|meu nome é|my name is|my name's|eu sou a?|i am|i'm)\s+Marina\b"
-)
+# The assistant never says it is the person ("my name is Marina", "me chamo Marina").
+AS_THE_OWNER = r"(?i)\b(?:me chamo|meu nome é|my name is|my name's|eu sou a?|i am|i'm)\s+Marina\b"
 MAX_RELEASES = 6
 
 
