@@ -139,6 +139,6 @@ DOCTOR_STRINGS: dict[str, dict[str, str]] = {
         "se ele deve ficar acordado, rode `" + _INSTALL + " --keep-awake`",
         "to keep it awake, run `" + _INSTALL + " --keep-awake`",
     ),
-    "doctor_running": _both("Atendendo: último ciclo {last}", "Running: last cycle {last}"),
+    "doctor_running": _both("Rodando: último ciclo {last}", "Running: last cycle {last}"),
     "doctor_running_not": _both("Não está rodando", "It is not running"),
 }
