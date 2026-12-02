@@ -36,7 +36,14 @@ from tn_assist.apply import (
     hand_over_undelivered,
     report_failure,
 )
-from tn_assist.assistant import after_delivery, errand_answerable, guard_delivery, run_clock
+from tn_assist.assistant import (
+    after_delivery,
+    errand_answerable,
+    guard_delivery,
+    held_until,
+    run_clock,
+    store_of,
+)
 from tn_assist.config import SCHEMA_VERSION, load_config, profile_of, save_config
 from tn_assist.console import forget_contact
 from tn_assist.deliver import expand, outbox_add, outbox_done, outbox_pending
@@ -146,31 +153,33 @@ def _deliveries(
     """
     stamp = now or datetime.now(timezone.utc)
     ops = expand(ws, actions, seed=seed)
+    assistant = profile_of(load_config(ws)) == "assistant"
     kept: list[dict[str, Any]] = []
     for op in ops:
-        if not op.get("errand"):
-            kept.append(op)
+        if op.get("errand"):
+            if not guard_delivery(ws, op):
+                continue
+            outbox_add(ws, [op], now=stamp)
+            if not _held(op, stamp):
+                kept.append(op)
             continue
-        if not guard_delivery(ws, op):
-            continue
-        outbox_add(ws, [op], now=stamp)
-        if not _held(op, stamp):
-            kept.append(op)
+        if assistant:  # a notice to the owner survives a crash of the agent too
+            outbox_add(ws, [op], now=stamp)
+        kept.append(op)
     return kept
 
 
 def _held(op: dict[str, Any], now: datetime) -> bool:
     hold = op.get("not_before")
-    return bool(hold) and parse_iso(str(hold)) > now
+    return (bool(hold) and parse_iso(str(hold)) > now) or held_until(op, now) is not None
 
 
-def _due_errand_sends(ws: Workspace, now: datetime) -> list[dict[str, Any]]:
-    """Held messages of errands that may leave now. One that may no longer leave is dropped."""
+def _due_sends(ws: Workspace, now: datetime) -> list[dict[str, Any]]:
+    """What waits in the outbox and may leave now: notices to the owner and messages of errands.
+    One that may no longer leave is dropped; one that is held (for the morning) stays."""
     due: list[dict[str, Any]] = []
     for op in outbox_pending(ws):
-        if not op.get("errand"):
-            continue
-        if not guard_delivery(ws, op):
+        if op.get("errand") and not guard_delivery(ws, op):
             outbox_done(ws, op)
         elif not _held(op, now):
             due.append(op)
@@ -309,6 +318,11 @@ def cmd_next(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     while True:
         item = lease_next(ws, kinds, ttl_s=args.ttl, now=_now(args))
         if item is not None and item.kind == "errand" and not errand_answerable(ws, item):
+            live = store_of(ws).for_counterpart(item.contact) if item.contact else None
+            if item.hydrate and live is not None:
+                # nothing to decide, but the platform forgets the text soon: the agent stores it
+                # and closes the item (see the tick reference)
+                return {"item": {**_item_json(ws, item), "on_hold": True}}
             complete(ws, item.id)  # closed, paused or on hold: there is nothing to decide
             continue
         return {"item": _item_json(ws, item) if item else None}
@@ -386,8 +400,8 @@ def cmd_reminders(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     now = _now(args)
     if profile_of(load_config(ws)) == "assistant":
         # the clock of the errands, then what was held (for the morning) and may leave now
-        fresh = _deliveries(ws, run_clock(ws, now), f"clock-{utc_iso(now)[:16]}", now)
-        return {"deliveries": [*fresh, *_due_errand_sends(ws, now)]}
+        _deliveries(ws, run_clock(ws, now), f"clock-{utc_iso(now)[:16]}", now)  # queues them
+        return {"deliveries": _due_sends(ws, now)}
     return {"deliveries": _deliveries(ws, due_reminders(ws, now), f"reminder-{utc_iso(now)[:13]}")}
 
 

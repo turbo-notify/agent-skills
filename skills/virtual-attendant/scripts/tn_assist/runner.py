@@ -42,6 +42,7 @@ from tn_assist.assistant import (
     errand_answerable,
     give_up,
     guard_delivery,
+    held_until,
     on_undelivered,
     run_clock,
 )
@@ -367,6 +368,12 @@ def _execute(
         hold = op.get("not_before")
         if hold and parse_iso(hold) > now:
             continue
+        morning = held_until(op, now)
+        if (
+            morning is not None
+        ):  # an errand's message waited for the night to pass, or retried into it
+            outbox_update(ws, op, not_before=morning)
+            continue
         if not guard_delivery(ws, op):
             outbox_done(ws, op)  # the errand ended or the owner stepped in: it must not go now
             _log(ws, "delivery_dropped", reason="errand_closed")
@@ -420,8 +427,8 @@ def _execute(
                     notices = report_failure(ws, cause, now.strftime("%Y-%m"), now)
                     outbox_add(ws, expand(ws, notices, seed=f"failure-{cause}"), now=now)
                 break
+            after_delivery(ws, op, now)  # first: counted once per key, so a crash here is safe
             outbox_done(ws, op)
-            after_delivery(ws, op, now)
             report.sent += 1
             break
     return refused

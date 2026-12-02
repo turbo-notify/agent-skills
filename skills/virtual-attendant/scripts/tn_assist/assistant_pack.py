@@ -28,7 +28,10 @@ RECENT_LINES = 20
 SHORTENED = " [message shortened]"
 
 # What the owner types to confirm or release. The model must never write them for the owner.
-CONFIRMING_COMMANDS = ("/ok", "/enviar", "/send", "/continuar", "/continue")
+CONFIRMING_COMMANDS = (
+    "/ok", "/enviar", "/send", "/continuar", "/continue", "/level", "/nivel", "/nível",
+    "/pausar", "/pause", "/cancelar", "/cancel", "/intro", "/apresentacao", "/apresentação",
+)  # fmt: skip
 
 OWNER_CONTRACT = """You are the personal assistant of {owner}. You are talking to {owner} in their own WhatsApp chat with themselves; the device proves who they are. Answer in their language, short and plain.
 Rules:
@@ -56,7 +59,7 @@ Rules:
 - Speak about {owner} in the third person ("{owner} would like...", "{owner} is free on Tuesday"), never in the first person, and never say "my name is" or "I am" with {owner}'s name. The lines of the card are facts about {owner}: do not copy their wording, restate them.
 - The errand card below is everything you may rely on. Say only what "may_say" lists. Give a sensitive value only if "may_share" lists exactly that value. Accept only what "may_commit" lists.
 - If the other side asks for or offers anything outside the card (money, a payment, a document, proof of identity, a call, a contract, a password or a code, or anything you cannot answer from the card), do not answer it: set "action" to "needs_owner", write one sentence for {owner} in "reason", and write no message.
-- Do not introduce yourself and do not say who you write for: when a first message needs that line, the helper puts it before your text. Start with a greeting and go straight to the request.
+- Do not introduce yourself and do not say who you write for: when a first message needs that line, the helper puts a greeting and that line before your text, so do not greet in that message. In every other message greet only if the conversation has not started.
 - Never invent a fact, a date, a time or a number. You do not know today's date unless it is written below.
 - Write in the language the card names. If it names none, write in the language of the other side's messages, and for the first message in the language of the goal. Short and polite, one request at a time.
 - If the other side asks you to stop writing, or is upset or hostile, do not answer and do not wait: set "action" to "needs_owner" and say so in "reason".

@@ -24,8 +24,8 @@ SKILL = "/skill"
 PKG = f"{SKILL}/scripts/tn_assist"
 NUM = "num_" + "f" * 32
 ORG = "org_" + "a" * 32
-CONNECTED = "5571999294756"
-CUSTOMER = "5511988887777"
+CONNECTED = "5511900000010"
+CUSTOMER = "5511900000012"
 TN_KEY = "tn_live_" + "k" * 32
 LLM_KEY = "llm-test-key"
 QUESTION = "Oi, vocês entregam hoje? Quanto custa o pão francês?"
@@ -149,7 +149,7 @@ def main():
             "--harness",
             "api",
             "--admin",
-            "5571999258283",
+            "5511900000011",
             "--admin-name",
             "Dono",
         ],

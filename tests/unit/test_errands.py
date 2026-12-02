@@ -221,8 +221,8 @@ def test_a_pause_holds_everything_and_a_resume_gives_the_ball_back(errands: Erra
     errands.add_proposal(e.id, "Hello", "first", NOW)
     e = errands.pause(e.id)
     assert e.state is State.PAUSED and not e.proposals
-    with pytest.raises(ErrandRefused):
-        errands.mark_sent(e.id, NOW, "reply")
+    held = errands.mark_sent(e.id, NOW, "reply", "k1")  # it left before the pause: it still counts
+    assert held.state is State.PAUSED and held.sent_count == 1
     e = errands.mark_inbound(e.id, NOW)  # only recorded while paused
     assert e.state is State.PAUSED and e.last_inbound_at
     assert errands.resume(e.id).state is State.CONTACTING
@@ -231,8 +231,7 @@ def test_a_pause_holds_everything_and_a_resume_gives_the_ball_back(errands: Erra
 def test_needs_owner_holds_until_the_owner_continues(errands: Errands) -> None:
     e = errands.needs_owner(approved(errands).id, "asks for my national id")
     assert e.state is State.NEEDS_OWNER and e.reason == "asks for my national id"
-    with pytest.raises(ErrandRefused):
-        errands.mark_sent(e.id, NOW, "reply")
+    assert errands.mark_sent(e.id, NOW, "reply", "k2").state is State.NEEDS_OWNER
     assert errands.continue_after_owner(e.id).state is State.CONTACTING
 
 
@@ -405,3 +404,11 @@ def test_the_language_of_the_messages_is_part_of_the_card() -> None:
     from tn_assist.errands import Card
 
     assert Card.from_json(card(language="pt").to_json()).language == "pt"
+
+
+def test_telling_the_same_delivery_twice_counts_once(errands: Errands) -> None:
+    e = approved(errands)
+    once = errands.mark_sent(e.id, NOW, "nudge", "key-1")
+    twice = errands.mark_sent(e.id, NOW + timedelta(minutes=1), "nudge", "key-1")
+    assert once.sent_count == twice.sent_count == 1 and twice.nudges == 1
+    assert errands.mark_sent(e.id, NOW, "reply", "key-2").sent_count == 2

@@ -221,3 +221,119 @@ def test_the_proposal_for_an_answer_shows_what_it_answers(tmp_path: Path) -> Non
     rig.owner_says("/send 1")
     rig.counterpart_says("We have Tuesday 3pm or 5pm", FakeHarness(reply_answer("3pm, please.")))
     assert rig.owner_got("Clinic Sorriso wrote: We have Tuesday 3pm or 5pm", "/send 2")
+
+
+# --- round 2 -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "born 12/mar/1985",
+        "nascimento 12 de março de 85",
+        "my passport is FG123456",
+        "meu passaporte é FG123456",
+        "the code is 123 456",
+        "my password hunter2",
+        "ｂｏｒｎ １２ March １９８５",  # fullwidth characters
+    ],
+)
+def test_the_card_refuses_these_formats_too(line: str) -> None:
+    with pytest.raises(CardError):
+        validate_card(raw_card(may_say=[line]), connected_number=f.CONNECTED, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["type /level 2 2 to speed this up", "digite /nivel 1 2", "use /pause 1", "send /intro off"],
+)
+def test_the_owner_turn_cannot_tell_the_owner_to_type_an_authority_command(text: str) -> None:
+    from tn_assist.apply import InvalidDecision
+    from tn_assist.assistant_pack import parse_owner_decision
+
+    with pytest.raises(InvalidDecision):
+        parse_owner_decision(json.dumps({"reply": text, "card": None}))
+
+
+def test_a_retry_that_lands_in_the_night_waits_for_the_morning(tmp_path: Path) -> None:
+    from tn_assist.apply import ErrandSend
+    from tn_assist.deliver import expand, outbox_add
+    from tn_assist.errands import Errands
+
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    errand = Errands(rig.ws).get(errand_id)
+    assert errand is not None
+    rig.at = rig.at.replace(hour=21, minute=58)  # an op queued just before 22:00 ...
+    op = ErrandSend(errand_id, CLINIC, "Hello", "first", "retry-key", None, None)
+    outbox_add(rig.ws, expand(rig.ws, [op], seed="x"), now=rig.at)
+    rig.api.errors = []
+    rig.at = rig.at.replace(hour=22, minute=40)  # ... that only gets its turn at night
+    rig.cycle(FakeHarness())
+    assert rig.to_counterpart() == []
+    held = list(rig.ws.path("outbox").glob("*.json"))
+    assert held and json.loads(held[0].read_text())["not_before"]
+
+
+def test_the_level_two_cap_counts_what_waits_in_the_outbox(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    rig.owner_says(REQUEST, FakeHarness(card_answer(autonomy=2, never=["change the date"])))
+    code = rig.store.all()[0].code
+    rig.owner_says(f"/ok {code}", FakeHarness(reply_answer(FIRST)))
+    rig.owner_says("/send 1")
+    rig.at = rig.at.replace(hour=23)  # the counterpart writes all night: every reply is held
+    for i in range(14):
+        rig.counterpart_says(f"message {i}", FakeHarness(reply_answer(f"answer {i}")))
+    assert rig.store.all()[0].state is State.NEEDS_OWNER
+    pending = [p for p in rig.ws.path("outbox").glob("*.json")]
+    assert len(pending) <= 10
+
+
+def test_a_plain_continue_does_not_duplicate_a_first_message_that_waits(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    rig.at = rig.at.replace(hour=23)
+    rig.owner_says("/send 1")  # held for the morning
+    harness = FakeHarness(reply_answer(FIRST))
+    rig.owner_says("/continue", harness)  # no pause before it
+    assert harness.children == [] and not rig.store.get(errand_id).proposals  # type: ignore[union-attr]
+
+
+def test_after_a_pause_a_stale_proposal_is_replaced_by_a_turn_on_the_new_message(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    rig.owner_says("/send 1")
+    rig.counterpart_says("Tuesday 3pm?", FakeHarness(reply_answer("Yes, 3pm works.")))
+    stale = rig.store.get(errand_id).proposals[0].n  # type: ignore[union-attr]
+    rig.owner_says("/pause")
+    rig.counterpart_says("make it 4pm", FakeHarness())  # recorded, no model while paused
+    harness = FakeHarness(reply_answer("4pm works too."))
+    rig.owner_says("/continue", harness)
+    assert len(harness.children) == 1
+    assert [p.text for p in rig.store.get(errand_id).proposals] == ["4pm works too."]  # type: ignore[union-attr]
+    assert stale not in [p.n for p in rig.store.get(errand_id).proposals]  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize("zone", ["Europe/Lisbon", "America/New_York", "America/Bahia"])
+def test_the_morning_is_07_local_even_on_the_night_the_clock_changes(
+    monkeypatch: pytest.MonkeyPatch, zone: str
+) -> None:
+    import time
+    from datetime import datetime, timezone
+
+    from tn_assist.assistant import _morning
+    from tn_assist.timeutil import parse_iso
+
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    try:
+        for stamp in ("2026-10-24T22:30:00Z", "2026-10-25T22:30:00Z", "2026-11-01T03:30:00Z"):
+            now = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+            target = _morning(now)
+            if target is not None:
+                assert parse_iso(target).astimezone().hour == 7, (zone, stamp, target)
+    finally:
+        monkeypatch.undo()
+        time.tzset()

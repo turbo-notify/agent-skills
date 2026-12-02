@@ -20,15 +20,18 @@ MIN_UNGROUPED_CARD_DIGITS = (
 )
 _CVV = re.compile(r"\b(?:cvv|cvc|cvv2|security code|codigo de seguranca)\b[^0-9]{0,8}[0-9]{3,4}\b")
 _SECRET_VALUE = re.compile(
-    r"\b(?:senha|password|passcode|pin|palavra[- ]passe)\b\s*(?:e|is|:|=|-)\s*\S*[0-9a-z]{4,}",
+    r"\b(?:senha|password|passcode|pin|palavra[- ]passe)\b\s*(?:e|is|:|=|-)\s*\S*[0-9a-z]{4,}"
+    # no "is": a word of letters and digits mixed right after is a password however it was said
+    r"|\b(?:senha|password|passcode)\b\s+(?:[a-z]{1,4}\s+)?(?=\S*[0-9])(?=\S*[a-z])[a-z0-9]{5,}",
 )
 _CODE_WORD = r"(?:codigo|code|token|otp|2fa|pin|senha|password|passcode)"
 # A run of 4 to 8 digits near one of those words, in either order and with or without "is" or a
 # colon between them: a one-time code, a PIN or a password made of digits. The gap may not cross
 # another code word, so each run of digits is judged against the word nearest to it.
 _NO_WORD = rf"(?:(?!\b{_CODE_WORD}\b)[^0-9])"
-_CODE_AFTER = re.compile(rf"\b{_CODE_WORD}\b{_NO_WORD}{{0,30}}(?<![0-9])[0-9]{{4,8}}(?![0-9])")
-_CODE_BEFORE = re.compile(rf"(?<![0-9])[0-9]{{4,8}}(?![0-9]){_NO_WORD}{{0,20}}\b{_CODE_WORD}\b")
+_RUN = r"[0-9](?:[ \-]?[0-9]){3,7}"  # 4 to 8 digits, a space or a dash allowed between them
+_CODE_AFTER = re.compile(rf"\b{_CODE_WORD}\b{_NO_WORD}{{0,30}}(?<![0-9])({_RUN})(?![0-9])")
+_CODE_BEFORE = re.compile(rf"(?<![0-9])({_RUN})(?![0-9]){_NO_WORD}{{0,20}}\b{_CODE_WORD}\b")
 # "zip code 90210", "area code 1199", "promo code 2026" name a place or an offer, not a secret.
 _PUBLIC_CODE = re.compile(
     r"\b(?:zip|postal|post|area|country|promo|promocional|discount|coupon|cupom|ddd|cep)\b[^0-9]{0,12}$"
@@ -47,18 +50,23 @@ _MONTHS = {
     "dez": 12,
 }  # fmt: skip
 _MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
+_SEP = r"[\s/.\-,]*"
+_SEP1 = r"[\s/.\-,]+"  # at least one separator: "March 1985" is not March 19, 85
 _DAY_MONTH_YEAR = re.compile(
-    rf"\b([0-9]{{1,2}})(?:st|nd|rd|th)?\s*(?:de|of)?\s*({_MONTH})\.?\s*(?:de|of|,)?\s*([0-9]{{4}})\b"
+    rf"\b([0-9]{{1,2}})(?:st|nd|rd|th|[º°o])?{_SEP}(?:de|of)?{_SEP}({_MONTH})\.?{_SEP1}(?:de|of)?{_SEP}"
+    r"([0-9]{4}|[0-9]{2})\b"
 )
 _MONTH_DAY_YEAR = re.compile(
-    rf"\b({_MONTH})\.?\s+([0-9]{{1,2}})(?:st|nd|rd|th)?\s*,?\s*([0-9]{{4}})\b"
+    rf"\b({_MONTH})\.?{_SEP}([0-9]{{1,2}})(?:st|nd|rd|th|[º°o])?{_SEP1}([0-9]{{4}}|[0-9]{{2}})\b"
 )
+_YEAR_MONTH_DAY = re.compile(rf"\b([0-9]{{4}}){_SEP}({_MONTH})\.?{_SEP}([0-9]{{1,2}})\b")
 # Eleven digits (a CPF) or fourteen (a CNPJ) with any mix of spaces, dots and dashes between them.
 _SPACED_ELEVEN = re.compile(r"(?<![0-9])(?:[0-9][ .\-]?){10}[0-9](?![0-9])")
 _SPACED_FOURTEEN = re.compile(r"(?<![0-9])(?:[0-9][ .\-/]?){13}[0-9](?![0-9])")
 _DOCUMENT_TOKEN = re.compile(
     r"\b(?:rg|cnh|cpf|cnpj|passaporte|passport|identidade|documento|document|id number|ssn|nif"
-    r"|tax id|tax number)\b(?:\s+(?:number|numero|no|n)\b)?[^0-9a-z]{0,12}"
+    r"|tax id|tax number)\b(?:[^0-9a-z]{0,3}(?:number|numero|no|n|is|e|eh|de|do|da|of|the|meu|minha"
+    r"|my|um|uma)\b){0,3}[^0-9a-z]{0,12}"
     r"([a-z]{0,3}[0-9][a-z0-9.\-/ ]{3,}[a-z0-9])",
 )
 
@@ -118,18 +126,30 @@ def identity_values(text: str, now: datetime) -> set[str]:
         if len(token) >= 6 and len(digits(token)) >= 4:
             found.add(token)
     floor, ceiling = BIRTH_YEAR_FLOOR, now.year - RECENT_YEARS
+
+    def full_year(text: str) -> int:
+        year = int(text)
+        if len(text) == 4:
+            return year
+        return 2000 + year if year <= now.year % 100 + 1 else 1900 + year
+
     for match in _DATE.finditer(text):
         parts = re.split(r"[/.\-]", match.group(0))
-        if len(parts[2]) == 4 and floor <= int(parts[2]) <= ceiling:
-            found.add(_date_key(parts[0], int(parts[1]), parts[2]))
+        year = full_year(parts[2])
+        if floor <= year <= ceiling:
+            found.add(_date_key(parts[0], int(parts[1]), str(year)))
     for match in _DAY_MONTH_YEAR.finditer(folded):
-        day, month, year = match.group(1), _MONTHS[match.group(2)], match.group(3)
-        if floor <= int(year) <= ceiling:
-            found.add(_date_key(day, month, year))
+        year = full_year(match.group(3))
+        if floor <= year <= ceiling:
+            found.add(_date_key(match.group(1), _MONTHS[match.group(2)], str(year)))
     for match in _MONTH_DAY_YEAR.finditer(folded):
-        month, day, year = _MONTHS[match.group(1)], match.group(2), match.group(3)
-        if floor <= int(year) <= ceiling:
-            found.add(_date_key(day, month, year))
+        year = full_year(match.group(3))
+        if floor <= year <= ceiling:
+            found.add(_date_key(match.group(2), _MONTHS[match.group(1)], str(year)))
+    for match in _YEAR_MONTH_DAY.finditer(folded):
+        year = full_year(match.group(1))
+        if floor <= year <= ceiling:
+            found.add(_date_key(match.group(3), _MONTHS[match.group(2)], str(year)))
     return found
 
 
