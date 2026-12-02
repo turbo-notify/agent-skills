@@ -16,7 +16,7 @@ from typing import Any
 
 from tn_assist import assistant_text as tx
 from tn_assist.apply import Action, ErrandSend, Say
-from tn_assist.assistant_pack import ErrandDecision, OwnerDecision
+from tn_assist.assistant_pack import ErrandDecision, OwnerDecision, has_owner_command
 from tn_assist.config import load_config, save_config
 from tn_assist.deliver import outbox_pending
 from tn_assist.egress_personal import check as check_egress
@@ -142,6 +142,10 @@ def _last_counterpart_text(ws: Workspace, errand: Errand) -> str:
     if not said:
         return "-"
     text = " ".join(said[-1].text.split())
+    if has_owner_command(text):
+        # the other side's words sit beside the helper's lines in the owner's chat: a command in
+        # them is shown quoted and with a slash that cannot be typed as one
+        text = "«" + text.replace("/", "\u2215").replace("\uff0f", "\u2215") + "»"
     return text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_CHARS] + "..."
 
 

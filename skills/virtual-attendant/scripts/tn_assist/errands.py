@@ -225,6 +225,10 @@ def _text(raw: Any, field_name: str, limit: int, *, required: bool = True) -> st
         raise CardError("missing_field", f"{field_name} is empty")
     if len(value) > limit:
         raise CardError("too_long", f"{field_name} is too long")
+    from tn_assist.assistant_pack import has_owner_command  # late: that module imports this one
+
+    if has_owner_command(value):  # the card is shown beside the helper's own lines
+        raise CardError("bad_field", f"{field_name} holds a command of the owner's")
     return value
 
 
