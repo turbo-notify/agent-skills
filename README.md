@@ -8,7 +8,7 @@ connects the agent to your number.
 
 In ChatGPT, the tools are in the plugin directory: search for Turbo Notify under Plugins, install it and sign in
 ([guide](https://docs.turbonotify.com/en/agents/chatgpt/)). ChatGPT gets the tools and the chat skills: summaries and
-plans, and errands you approve message by message. The personal assistant that waits for answers and the virtual attendant
+plans, and (from version 1.6.0, once the directory has it) errands you approve message by message. The personal assistant that waits for answers and the virtual attendant
 run on your computer in Claude Code or Codex, or on a server.
 
 ## Skills

@@ -20,7 +20,7 @@ The owner approves with `/ok <code>` typed in their own chat (the code is on the
 |---|---|
 | 0 | the assistant writes a draft and the owner sends it from the other person's chat |
 | 1 (default) | each message leaves only after the owner types `/send <n>` |
-| 2 | after the first message, which the owner always approves, the assistant answers on its own inside the card, up to 10 messages. Not allowed when the card mentions money, a document or a secret |
+| 2 | after the first message, which the owner always approves, the assistant answers on its own inside the card, up to 10 messages per errand in all (the first and the reminders count). Not allowed when the card mentions money, a document or a secret |
 
 ## States
 
@@ -32,7 +32,7 @@ The assistant stops and tells the owner in their chat when the other side asks f
 
 ## Limits that the helper enforces
 
-At most 5 open errands and 5 new chats a day, one open errand per person, and nothing leaves between 22:00 and 07:00 where the owner's computer is: no first message, no reminder, and a message the owner releases at night, a reply included, waits and leaves at 07:00 on the first cycle after that, and no message to anyone but the errand's person. The owner can lower the limits in the workspace's `config.json` (`errand_max_open`, `errand_max_first_contacts`), never raise them.
+At most 5 open errands and 5 new chats a day, one open errand per person, and nothing leaves between 22:00 and 07:00 on the clock of the machine that runs the assistant (on a server, the server's clock): no first message, no reminder, and a message the owner releases at night, a reply included, waits and leaves at 07:00 on the first cycle after that, and no message to anyone but the errand's person. The owner can lower the limits in the workspace's `config.json` (`errand_max_open`, `errand_max_first_contacts`), never raise them.
 
 ## What the first message says
 

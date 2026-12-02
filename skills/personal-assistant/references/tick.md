@@ -14,11 +14,12 @@ Run this to catch up with the number. In a session it runs every minute or so; w
 Repeat `tn_assist next` until `item` is null (the kinds follow the profile: `owner` and `errand`). For each item:
 
 1. **Hydrate.** For each event in `item.hydrate`, with the message id at the same position of `item.message_ids`, call `get_message` and run `tn_assist set-text --item <id> --event <event> --file <text file>` (`--unreadable` when the id is null). The file holds the message text and nothing else, not the whole answer of the tool. A text is stored once: a second `set-text` for the same event changes nothing.
-2. By `item.kind`:
+2. If the item has `on_hold` set, the errand is closed, paused or waiting for the owner and there is nothing to decide: store the text with `set-text` as above, then run `tn_assist complete --item <id>` and go to the next item.
+3. By `item.kind`:
    - `owner`: `tn_assist run-console --item <id>`. Commands run without a model. If `needs_model` is true, there is free text: `tn_assist pack --item <id>`, answer the pack as the owner turn (the format is in the pack), save the answer and run `tn_assist apply --item <id> --decision-file <file>`.
    - `errand`: `tn_assist pack --item <id>`. Decide in a fresh context that holds only that pack and no tools, save the answer and run `tn_assist apply`.
-3. Carry out every delivery that `apply` or `run-console` returned, in order: `send_text` with `number` = `+` and `to`, `text`, `idempotency_key` and `number_alias` = the `num_...`. If a delivery has `not_before`, send it only after that time. Do not edit, skip or add one. After each `send_text` of a delivery that has an `errand`, run `tn_assist delivered --key <idempotency_key>`: the errand moves on only then.
-4. If a delivery is refused for pacing, wait the "Retry after" seconds and send the same delivery again with the same `idempotency_key`. If it is refused for good, tell the owner what was refused and leave the errand to them.
+4. Carry out every delivery that `apply` or `run-console` returned, in order: `send_text` with `number` = `+` and `to`, `text`, `idempotency_key` and `number_alias` = the `num_...`. If a delivery has `not_before`, send it only after that time. Do not edit, skip or add one. After every `send_text`, run `tn_assist delivered --key <idempotency_key>`: a delivery stays queued until then (so a crash loses nothing and the same key is never sent twice), and an errand moves on only then.
+5. If a delivery is refused for pacing, wait the "Retry after" seconds and send the same delivery again with the same `idempotency_key`. If it is refused for good, tell the owner what was refused and leave the errand to them.
 
 ## 3. The clock
 

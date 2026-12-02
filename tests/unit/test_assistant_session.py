@@ -195,3 +195,43 @@ def test_next_skips_the_turn_of_an_errand_that_was_cancelled(tmp_path: Path) -> 
     store.cancel(errand.id)
     code, leased = run(tmp_path, "next", "--now", NOW)
     assert code == 0 and leased["item"] is None  # no crash, nothing to decide
+
+
+def test_a_notice_to_the_owner_survives_a_crash_of_the_agent(tmp_path: Path) -> None:
+    init_assistant(tmp_path)
+    ws = Workspace.open(tmp_path, f.ORG, f.NUM)
+    request = f.self_chat_native(text="/status")
+    item = lease(tmp_path, request)
+    text = tmp_path / "t.txt"
+    text.write_text("/status")
+    run(tmp_path, "set-text", "--item", item["id"], "--event", request["id"], "--file", str(text))
+    _, console = run(tmp_path, "run-console", "--item", item["id"], "--now", NOW)
+    (notice,) = console["deliveries"]
+    assert notice["to"] == f.CONNECTED
+    # the agent crashed before sending: the next `reminders` hands the same notice out again
+    _, again = run(tmp_path, "reminders", "--now", NOW)
+    assert [op["idempotency_key"] for op in again["deliveries"]] == [notice["idempotency_key"]]
+    run(tmp_path, "delivered", "--key", notice["idempotency_key"], "--now", NOW)
+    _, none = run(tmp_path, "reminders", "--now", NOW)
+    assert none["deliveries"] == []
+    assert ws.path("outbox").is_dir()
+
+
+def test_next_hands_out_an_on_hold_item_only_to_store_its_text(tmp_path: Path) -> None:
+    init_assistant(tmp_path)
+    ws = Workspace.open(tmp_path, f.ORG, f.NUM)
+    from datetime import datetime, timezone
+
+    from tn_assist.errands import validate_card
+
+    now = datetime(2026, 10, 17, 12, 0, tzinfo=timezone.utc)
+    store = Errands(ws)
+    errand = store.approve_by_code(
+        store.create_draft(validate_card(CARD, connected_number=f.CONNECTED, now=now), now).code,
+        now,
+    )
+    store.pause(errand.id)
+    page = write(tmp_path / "r.json", f.payload(f.inbound_text(sender=CLINIC, preview="Tuesday")))
+    run(tmp_path, "ingest", "--file", page, "--now", NOW)
+    _, leased = run(tmp_path, "next", "--now", NOW)
+    assert leased["item"]["on_hold"] is True and leased["item"]["hydrate"]

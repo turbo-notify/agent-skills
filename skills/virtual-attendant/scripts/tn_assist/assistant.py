@@ -18,6 +18,7 @@ from tn_assist import assistant_text as tx
 from tn_assist.apply import Action, ErrandSend, Say
 from tn_assist.assistant_pack import ErrandDecision, OwnerDecision
 from tn_assist.config import load_config, save_config
+from tn_assist.deliver import outbox_pending
 from tn_assist.egress_personal import check as check_egress
 from tn_assist.errands import (
     LIVE,
@@ -161,10 +162,10 @@ def _morning(now: datetime) -> str | None:
     if not in_night_window(now):
         return None
     local = now.astimezone()
-    target = local.replace(hour=MORNING_HOUR, minute=0, second=0, microsecond=0)
-    if target <= local:
+    target = datetime(local.year, local.month, local.day, MORNING_HOUR)  # naive: the local day
+    if target <= local.replace(tzinfo=None):
         target += timedelta(days=1)
-    return utc_iso(target)
+    return utc_iso(target.astimezone())  # a naive time is read in the local zone, DST included
 
 
 def _thread_line(
@@ -316,15 +317,35 @@ def _cmd_pause(ws: Workspace, args: str, now: datetime) -> list[Action]:
     return [_say(ws, "paused", n=errand.n)]
 
 
+def _wake_errands(ws: Workspace, now: datetime) -> None:
+    """After a general pause, give a turn to each errand whose turn was dropped meanwhile."""
+    stamp = now.strftime("%Y%m%dT%H%M%S")
+    held = {str(op.get("errand")) for op in outbox_pending(ws) if op.get("errand")}
+    store = store_of(ws)
+    for waiting in store.open():
+        if waiting.state not in (State.APPROVED, State.CONTACTING) or waiting.id in held:
+            continue
+        newest = max((p.created_at for p in waiting.proposals), default=None)
+        if (
+            waiting.proposals
+            and waiting.last_inbound_at
+            and newest
+            and waiting.last_inbound_at > newest
+        ):
+            store.drop_proposals(waiting.id)  # drafted before the other side wrote again: stale
+        elif waiting.proposals:
+            continue
+        _enqueue_turn(ws, waiting, f"resume-{waiting.id}-{stamp}", "continue", "-", now)
+
+
 def _cmd_continue(ws: Workspace, args: str, now: datetime) -> list[Action]:
     if not args.strip():
         config = load_config(ws)
+        was_paused = bool(config.get("paused"))
         config["paused"] = False
         save_config(ws, config)
-        stamp = now.strftime("%Y%m%dT%H%M%S")
-        for waiting in store_of(ws).open():
-            if waiting.state in (State.APPROVED, State.CONTACTING) and not waiting.proposals:
-                _enqueue_turn(ws, waiting, f"resume-{waiting.id}-{stamp}", "continue", "-", now)
+        if was_paused:  # only a pause leaves errands without a turn that was dropped
+            _wake_errands(ws, now)
         return [_say(ws, "resumed_all")]
     errand, instruction = _errand_by(ws, args)
     if errand is None or errand.state not in LIVE:
@@ -651,7 +672,8 @@ def _outgoing(
                 last=last,
             )
         ]
-    if errand.sent_count >= MAX_AUTO_MESSAGES:
+    queued = sum(1 for op in outbox_pending(ws) if op.get("errand") == errand.id)
+    if errand.sent_count + queued >= MAX_AUTO_MESSAGES:  # what waits in the outbox counts too
         return _hand_back(ws, store, errand, "many messages")
     return [_send(ws, errand, text, kind, item.id, now)]
 
@@ -715,6 +737,12 @@ def run_clock(ws: Workspace, now: datetime) -> list[Action]:
 # --- delivery guard and hooks of the runner ---------------------------------------------------
 
 
+def held_until(op: dict[str, Any], now: datetime) -> str | None:
+    """When a message of an errand may leave if it may not leave now: the night window holds it
+    wherever it is handed out, a retry or a session included."""
+    return _morning(now) if op.get("errand") else None
+
+
 def guard_delivery(ws: Workspace, op: dict[str, Any]) -> bool:
     """Whether a queued message of an errand may still leave. Checked at the moment of sending."""
     errand_id = op.get("errand")
@@ -746,7 +774,9 @@ def after_delivery(ws: Workspace, op: dict[str, Any], now: datetime) -> None:
         )
     # the owner may have stepped in between the send and this note: then there is nothing to move
     with contextlib.suppress(ErrandRefused, IllegalTransition):
-        store_of(ws).mark_sent(str(errand_id), now, str(op.get("kind") or "reply"))
+        store_of(ws).mark_sent(
+            str(errand_id), now, str(op.get("kind") or "reply"), str(op.get("idempotency_key"))
+        )
 
 
 def on_undelivered(ws: Workspace, op: dict[str, Any], cause: str) -> list[Action]:

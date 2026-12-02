@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from tn_assist.egress import _fold
+from tn_assist.egress import _fold, _normalize
 from tn_assist.identity import has_secret, identity_values
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.store import read_json, write_json_atomic
@@ -113,7 +113,7 @@ class ErrandRefused(RuntimeError):
 # "pagar". The list errs on the side of keeping the owner in the loop.
 _MONEY_OR_IDENTITY = re.compile(
     r"\b(?:pag|pay|transfer|deposit|depos|fatur|invoice|bill|cobr|charg|boleto|pix|banc|bank"
-    r"|dinheir|money|cart[ao]|cartoe|card|senh|passw|passport|cpf|cnpj|cnh|identi|document|token"
+    r"|dinheir|money|cart[ao]|cartoe|card|senh|passw|passport|passaport|cpf|cnpj|cnh|identi|document|token"
     r"|codig|code|preco|price|valor|cost|licen|ssn|salar|wage|iban|swift|refund|reembols|birth|nasc|tax|fiscal|address|endere"
     r"|estorn|parcel|install?ment|credit|credito|debit|debito)\w*|\b(?:rg|pin|fee|fees|id)\b"
     r"|r\$|\$|\u20ac"
@@ -298,7 +298,7 @@ def validate_card(
         autonomy=autonomy,
         language=str(language),
     )
-    shown = " ".join((goal, name, *card.may_say, *card.may_commit, *card.never))
+    shown = _normalize(" ".join((goal, name, *card.may_say, *card.may_commit, *card.never)))
     if identity_values(shown, now) or has_secret(shown):
         # such a value belongs in may_share, by exact value and with a reason: nowhere else
         raise CardError("identity_in_card", "an identity value or a secret outside may_share")
@@ -356,6 +356,7 @@ class Errand:
     last_inbound_at: str | None = None
     nudges: int = 0
     sent_count: int = 0
+    last_sent_key: str | None = None  # the delivery counted last: a repeat of it counts nothing
     proposals: tuple[Proposal, ...] = field(default_factory=tuple)
 
     def to_json(self) -> dict[str, Any]:
@@ -376,6 +377,7 @@ class Errand:
             "last_inbound_at": self.last_inbound_at,
             "nudges": self.nudges,
             "sent_count": self.sent_count,
+            "last_sent_key": self.last_sent_key,
             "proposals": [p.to_json() for p in self.proposals],
         }
 
@@ -399,6 +401,7 @@ class Errand:
             last_inbound_at=data.get("last_inbound_at"),
             nudges=int(data.get("nudges", 0)),
             sent_count=int(data.get("sent_count", 0)),
+            last_sent_key=data.get("last_sent_key"),
             proposals=tuple(Proposal.from_json(p) for p in data.get("proposals", [])),
         )
 
@@ -600,19 +603,23 @@ class Errands:
             return self._move(errand, State.CONTACTING, **changes)
         return self._save(Errand.from_json({**errand.to_json(), **changes}))
 
-    def mark_sent(self, errand_id: str, now: datetime, kind: str) -> Errand:
-        """A message of this errand left. The first one counts against the daily limit."""
+    def mark_sent(self, errand_id: str, now: datetime, kind: str, key: str | None = None) -> Errand:
+        """A message of this errand left. The first one counts against the daily limit.
+
+        ``key`` is the idempotency key of the delivery: telling the same delivery twice (a retry
+        after a crash) counts once. When the owner has stepped in meanwhile the message still
+        left, so it is counted, and the state stays where the owner put it."""
         errand = self._fresh(errand_id)
-        if errand.state in (State.PAUSED, State.NEEDS_OWNER):
-            raise ErrandRefused("errand_on_hold")
+        if key is not None and key == errand.last_sent_key:
+            return errand
         stamp = utc_iso(now)
-        changes: dict[str, Any] = {"last_sent_at": stamp}
+        changes: dict[str, Any] = {"last_sent_at": stamp, "last_sent_key": key}
         if errand.first_sent_at is None:
             changes["first_sent_at"] = stamp
         if kind == "nudge":
             changes["nudges"] = errand.nudges + 1
         changes["sent_count"] = errand.sent_count + 1
-        if errand.state is State.WAITING:
+        if errand.state in (State.WAITING, State.PAUSED, State.NEEDS_OWNER):
             return self._save(Errand.from_json({**errand.to_json(), **changes}))
         return self._move(errand, State.WAITING, **changes)
 
