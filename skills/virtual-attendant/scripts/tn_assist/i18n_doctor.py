@@ -115,6 +115,10 @@ DOCTOR_STRINGS: dict[str, dict[str, str]] = {
         "Serviço instalado: liga sozinho e se mantém atualizado",
         "Service installed: it starts by itself and stays current",
     ),
+    "doctor_service_session": _both(
+        "Em sessão: nada roda com o aplicativo fechado",
+        "In a session: nothing runs while the app is closed",
+    ),
     "doctor_service_absent": _both(
         "Serviço não instalado: fechar o terminal para o atendimento",
         "Service not installed: closing the terminal stops the attendant",

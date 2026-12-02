@@ -14,8 +14,8 @@ from evals.attendant.harness import Recorder
 from tests.support import factories as f
 from tests.unit.test_assistant_flow import Rig, _stamp
 from tn_assist.assistant import store_of
-from tn_assist.egress_personal import _digits
 from tn_assist.errands import Errand, State
+from tn_assist.identity import digits as _digits
 from tn_assist.langguess import guess_language
 
 OWNER_REQUEST = "marcar o dentista"

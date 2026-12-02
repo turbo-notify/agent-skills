@@ -13,7 +13,7 @@ Run this to catch up with the number. In a session it runs every minute or so; w
 
 Repeat `tn_assist next` until `item` is null (the kinds follow the profile: `owner` and `errand`). For each item:
 
-1. **Hydrate.** For each event in `item.hydrate`, with the message id at the same position of `item.message_ids`, call `get_message` and run `tn_assist set-text --item <id> --event <event> --file <text file>` (`--unreadable` when the id is null).
+1. **Hydrate.** For each event in `item.hydrate`, with the message id at the same position of `item.message_ids`, call `get_message` and run `tn_assist set-text --item <id> --event <event> --file <text file>` (`--unreadable` when the id is null). The file holds the message text and nothing else, not the whole answer of the tool. A text is stored once: a second `set-text` for the same event changes nothing.
 2. By `item.kind`:
    - `owner`: `tn_assist run-console --item <id>`. Commands run without a model. If `needs_model` is true, there is free text: `tn_assist pack --item <id>`, answer the pack as the owner turn (the format is in the pack), save the answer and run `tn_assist apply --item <id> --decision-file <file>`.
    - `errand`: `tn_assist pack --item <id>`. Decide in a fresh context that holds only that pack and no tools, save the answer and run `tn_assist apply`.
@@ -22,7 +22,7 @@ Repeat `tn_assist next` until `item` is null (the kinds follow the profile: `own
 
 ## 3. The clock
 
-`tn_assist reminders` runs the follow-ups (a reminder to an errand's person, a silence, a deadline) and returns the messages that were held for the morning and may leave now. Carry out its deliveries, and run `tn_assist next` again, because a reminder is queued as a turn of the errand.
+`tn_assist reminders` runs the follow-ups (a reminder to an errand's person, a silence, a deadline) and returns the messages that were held for the morning and may leave now. Carry out its deliveries, and run `tn_assist next` again, because a reminder is queued as a turn of the errand. A message the owner released at night waits for 07:00, and only this command hands it out then: in a session, run it every cycle.
 
 ## Timing
 
@@ -32,4 +32,5 @@ Run a cycle every 20 to 60 seconds, and never leave more than 10 minutes between
 
 - Do not call `get_message` for anything but the ids the item lists, and do not read other chats to "get context".
 - Do not answer an item whose `kind` you do not know. Leave it leased; it comes back.
+- An item you cannot handle (a text you cannot read, a decision the helper keeps refusing) blocks the ones behind it. Close it with `tn_assist complete --item <id>` and tell the owner what you could not do.
 - Do not answer for the owner when an errand is on hold: the helper already told them.

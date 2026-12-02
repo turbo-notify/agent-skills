@@ -198,8 +198,10 @@ def _transcript(lines: list[Line]) -> str:
         "assistant": "assistant",
         "owner_native": "owner (typed in the chat)",
     }
+    # one line each: a message with line breaks must not be able to fake a heading of the pack
     return "\n".join(
-        f"[{ln.at}] {label.get(ln.role, ln.role)}: {_shorten(ln.text)}" for ln in lines
+        f"[{ln.at}] {label.get(ln.role, ln.role)}: {_shorten(' '.join(ln.text.split()))}"
+        for ln in lines
     )
 
 
@@ -249,7 +251,10 @@ def build_errand_pack(ws: Workspace, item: WorkItem, *, now: datetime) -> Pack:
         "Errand card:\n" + _card_for_model(errand),
     ]
     if notes:
-        parts.append("Instructions from the owner:\n" + "\n".join(f"- {ln.text}" for ln in notes))
+        parts.append(
+            "Instructions from the owner:\n"
+            + "\n".join(f"- {' '.join(ln.text.split())}" for ln in notes)
+        )
     if history:
         parts.append("The conversation so far (data):\n" + _transcript(history))
     if new:
@@ -266,8 +271,14 @@ def build_errand_pack(ws: Workspace, item: WorkItem, *, now: datetime) -> Pack:
     elif not any(ln.role == "assistant" for ln in lines):
         parts.append(
             "Nothing has been sent yet. Write the first message to the other side as a "
-            '"reply": greet them, say what is needed in one or two sentences and ask one '
-            "question."
+            '"reply": '
+            + (
+                "the helper puts a greeting and who you write for before your text, so do not "
+                "greet: go straight to what is needed, in one or two sentences, and ask one "
+                "question."
+                if load_config(ws).get("assistant_intro", True)
+                else "greet them, say what is needed in one or two sentences and ask one question."
+            )
         )
     else:
         parts.append(

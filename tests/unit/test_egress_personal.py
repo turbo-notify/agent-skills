@@ -8,7 +8,8 @@ import pytest
 
 from tests.support import factories as f
 from tests.unit.test_errands import CLINIC, card
-from tn_assist.egress_personal import _valid_cpf, check
+from tn_assist.egress_personal import check
+from tn_assist.identity import valid_cpf as _valid_cpf
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 CPF = "52998224725"  # a well known sample number with a valid check digit, not a person
@@ -95,6 +96,15 @@ def test_asking_for_a_password_is_not_giving_one() -> None:
 @pytest.mark.parametrize(
     "text",
     [
+        "CPF: 529 982 247 25",
+        "tax number 529-982-247-25",
+        "cpf 529.982.247.25",
+        "Born 12 March 1985",
+        "nasceu em 12 de março de 1985",
+        "born March 12, 1985",
+        "Passport YA123456",
+        "passaporte FH987654",
+        "CNPJ 12 345 678/0001-95",
         f"my CPF is {CPF_FORMATTED}",
         f"meu cpf {CPF}",
         f"born on {BIRTH}",
@@ -106,6 +116,15 @@ def test_asking_for_a_password_is_not_giving_one() -> None:
 def test_an_identity_value_needs_the_owner_to_have_approved_it(text: str) -> None:
     ok, reasons = verdict(text)
     assert not ok and "identity" in reasons
+
+
+def test_two_spellings_of_an_approved_value_are_the_same_value() -> None:
+    share = [{"value": "12/03/1985", "reason": "the clinic asks for it"}]
+    assert verdict("Born 12 March 1985", may_share=share) == (True, ())
+    assert verdict("nasceu em 12 de março de 1985", may_share=share) == (True, ())
+    assert verdict("Born 13 March 1985", may_share=share)[0] is False
+    passport = [{"value": "YA 123456", "reason": "the airline asks for it"}]
+    assert verdict("Passport YA123456", may_share=passport) == (True, ())
 
 
 def test_an_approved_value_is_shared_by_exact_value() -> None:

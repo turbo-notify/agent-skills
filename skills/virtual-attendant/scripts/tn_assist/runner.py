@@ -8,6 +8,7 @@ in :mod:`tn_assist.apply`.
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import os
@@ -39,6 +40,7 @@ from tn_assist.apply import (
 from tn_assist.assistant import (
     after_delivery,
     errand_answerable,
+    give_up,
     guard_delivery,
     on_undelivered,
     run_clock,
@@ -492,9 +494,11 @@ def _process(
         complete(ws, item.id)  # paused, handed off or opted out: no model, no reply
         return
     if item.kind == "errand" and not errand_answerable(ws, item):
-        complete(
-            ws, item.id
-        )  # the owner holds it, or it is over: what was said stays in the thread
+        # the owner holds it, or it is over: keep the text while the platform still has it, then
+        # leave it in the thread
+        with contextlib.suppress(ApiError):
+            _hydrate(cfg, api, item)
+        complete(ws, item.id)
         return
     if item.kind in ("contact", "admin", "attendant", "owner", "errand"):
         _hydrate(cfg, api, item)  # a compaction works on text that is already stored
@@ -547,6 +551,10 @@ def _hand_over(
             outbox_add(ws, expand(ws, actions, seed=item.id), now=now)
         except InvalidDecision:
             complete(ws, item.id)
+        return
+    if item.kind in ("owner", "errand"):
+        outbox_add(ws, expand(ws, give_up(ws, item, now), seed=item.id), now=now)
+        complete(ws, item.id)
         return
     if tell and item.kind in ("admin", "attendant"):
         lang: Lang = "en" if load_config(ws).get("lang") == "en" else "pt"

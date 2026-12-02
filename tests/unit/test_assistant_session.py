@@ -174,3 +174,24 @@ def test_a_message_released_at_night_is_held_and_checked_again_before_it_leaves(
     store.pause(errand.id)
     _, after = run(tmp_path, "reminders", "--now", "2026-10-18T07:06:00Z")
     assert [op for op in after["deliveries"] if op.get("errand")] == []
+
+
+def test_next_skips_the_turn_of_an_errand_that_was_cancelled(tmp_path: Path) -> None:
+    init_assistant(tmp_path)
+    ws = Workspace.open(tmp_path, f.ORG, f.NUM)
+    from datetime import datetime, timezone
+
+    from tn_assist.errands import validate_card
+
+    now = datetime(2026, 10, 17, 12, 0, tzinfo=timezone.utc)
+    store = Errands(ws)
+    errand = store.approve_by_code(
+        store.create_draft(validate_card(CARD, connected_number=f.CONNECTED, now=now), now).code,
+        now,
+    )
+    reply = f.inbound_text(sender=CLINIC, preview="Tuesday works")
+    page = write(tmp_path / "reply.json", f.payload(reply))
+    run(tmp_path, "ingest", "--file", page, "--now", NOW)  # queues an errand turn
+    store.cancel(errand.id)
+    code, leased = run(tmp_path, "next", "--now", NOW)
+    assert code == 0 and leased["item"] is None  # no crash, nothing to decide
