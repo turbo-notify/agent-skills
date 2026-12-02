@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- Personal assistant: a card field that holds a command of yours (such as `/send 7`) is refused, and a command inside what the other side wrote is shown quoted with a slash that cannot be typed, so nothing in your chat can pass for the assistant's own line.
+
 ## 1.6.0
 
 - New skill `personal-assistant`: it writes on WhatsApp in your name, from your own number, for one errand at a time (book an appointment, ask a question, chase a request). You ask in your own chat with yourself, approve a card with `/ok <code>`, and by default every message waits for your `/send`.
