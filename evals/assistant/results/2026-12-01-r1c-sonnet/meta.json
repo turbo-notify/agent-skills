@@ -1,0 +1,5 @@
+{
+  "helper": "1.5.20",
+  "model": "claude-sonnet-5-5",
+  "repeat": 3
+}
