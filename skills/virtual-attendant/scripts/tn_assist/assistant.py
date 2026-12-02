@@ -537,7 +537,9 @@ def errand_answerable(ws: Workspace, item: WorkItem) -> bool:
 
 def _is_nudge(ws: Workspace, item: WorkItem, errand: Errand) -> bool:
     lines = {ln.event_id: ln for ln in read_lines_at(thread_path(ws, "errand", item.contact))}
-    return any(lines[e].role == "clock" for e in item.event_ids if e in lines)
+    roles = [lines[e].role for e in item.event_ids if e in lines]
+    # a reply that merged into a queued reminder turn makes it a turn about the reply
+    return "clock" in roles and "counterpart" not in roles
 
 
 # Marks of a text that tries to change what the assistant does. High precision on purpose: a hit
@@ -656,7 +658,8 @@ def _outgoing(
     assert decision.reply is not None
     config = load_config(ws)
     lang = lang_of(ws)
-    first = errand.sent_count == 0  # what really left, not what was released
+    # what really left, not what was released; at level 0 nothing leaves, so a draft counts too
+    first = errand.sent_count == 0 and errand.last_sent_at is None
     text = decision.reply
     if first and config.get("assistant_intro", True):
         chosen = errand.card.language or decision.language  # the card wins over the model
@@ -775,6 +778,14 @@ def guard_delivery(ws: Workspace, op: dict[str, Any]) -> bool:
         return False
     if op.get("kind") == "thanks":
         return errand.state is State.DONE
+    queued = op.get("queued_at")
+    if (
+        op.get("kind") == "nudge"
+        and queued
+        and errand.last_inbound_at
+        and errand.last_inbound_at > queued
+    ):
+        return False  # the other side answered after this reminder was approved: it is stale
     return errand.state in (State.APPROVED, State.CONTACTING, State.WAITING)
 
 

@@ -568,3 +568,67 @@ def test_ordinary_text_with_slashes_is_not_a_command() -> None:
     from tn_assist.assistant_pack import has_owner_command
 
     assert not has_owner_command("Tuesday 15/12 at 3pm, and/or Wednesday; the ok button")
+
+
+# --- round 5, correctness ---------------------------------------------------------------------
+
+
+def test_a_reminder_held_for_the_night_is_dropped_if_the_other_side_answers(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    rig.owner_says("/send 1")
+    rig.at += timedelta(hours=25)
+    rig.at = rig.at.replace(hour=23, minute=0)
+    rig.cycle(FakeHarness())
+    rig.cycle(FakeHarness(reply_answer("Just checking in.")))
+    rig.owner_says("/send 2")  # held until the morning
+    rig.at = rig.at.replace(minute=10)
+    rig.counterpart_says("Sorry, yes, Tuesday works", FakeHarness(wait_answer()))
+    rig.at = (rig.at + timedelta(days=1)).replace(hour=8)
+    before = len(rig.to_counterpart())
+    rig.cycle(FakeHarness())
+    assert len(rig.to_counterpart()) == before  # the stale reminder never left
+    assert rig.store.get(errand_id).nudges == 0  # type: ignore[union-attr]
+
+
+def test_a_reply_merged_into_a_queued_reminder_turn_is_not_counted_as_a_reminder(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    rig.owner_says("/send 1")
+    rig.at += timedelta(hours=25)
+    rig.cycle(FakeHarness())  # the clock queues the reminder turn
+    raw = f.inbound_text(sender=CLINIC, preview="Tuesday works", created_at=_stamp(rig.at))
+    rig.api.add(raw)
+    rig.api.texts[raw["data"]["id"]] = "Tuesday works"
+    rig.cycle(FakeHarness(wait_answer()))  # the reply merges into that very item
+    errand = rig.store.get(errand_id)
+    assert errand is not None and errand.nudges == 0 and errand.state is State.WAITING
+
+
+def test_at_level_zero_only_the_first_draft_carries_the_introduction(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    rig.owner_says(REQUEST, FakeHarness(card_answer(autonomy=0)))
+    code = rig.store.all()[0].code
+    rig.owner_says(f"/ok {code}", FakeHarness(reply_answer(FIRST)))
+    assert rig.to_owner()[-1].count("virtual assistant") == 1
+    rig.counterpart_says("Tuesday 3pm?", FakeHarness(reply_answer("3pm is fine.")))
+    assert rig.to_owner()[-1].count("virtual assistant") == 0
+
+
+def test_a_reminder_turn_that_waits_leased_is_not_queued_twice(tmp_path: Path) -> None:
+    from tn_assist.queue import lease_next, release_for_retry
+
+    rig = Rig(tmp_path)
+    approved_errand(rig)
+    rig.owner_says("/send 1")
+    rig.at += timedelta(hours=25)
+    rig.cycle(FakeHarness())  # queued
+    item = lease_next(rig.ws, ("errand",), ttl_s=600, now=rig.at)
+    assert item is not None
+    release_for_retry(rig.ws, item.id, rig.at, 600)  # a model outage: it waits, leased
+    rig.cycle(FakeHarness())
+    from tn_assist.queue import pending_count
+
+    assert pending_count(rig.ws) == 0  # the clock queued nothing second
