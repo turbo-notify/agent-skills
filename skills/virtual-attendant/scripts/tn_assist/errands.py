@@ -114,8 +114,9 @@ class ErrandRefused(RuntimeError):
 _MONEY_OR_IDENTITY = re.compile(
     r"\b(?:pag|pay|transfer|deposit|depos|fatur|invoice|bill|cobr|charg|boleto|pix|banc|bank"
     r"|dinheir|money|cart[ao]|cartoe|card|senh|passw|passport|passaport|cpf|cnpj|cnh|identi|document|token"
-    r"|codig|code|preco|price|valor|cost|licen|ssn|salar|wage|iban|swift|refund|reembols|birth|nasc|tax|fiscal|address|endere"
+    r"|codig|code|preco|price|valor|cost|licen|ssn|salar|wage|iban|swift|refund|reembols|birth|nasc|tax|fiscal|address|endere|reais|dolar|dollar|euro|usd|brl|eur|sinal|entrada|adiant|advance|quote|orcament|buy|compra|comprar|compre|order|encomend|contrat|contract|assin|debt|divida|wire|crypto|bitcoin|donat|doac|cash|gorjeta|tips?|sign(?:ed|ing)?"
     r"|estorn|parcel|install?ment|credit|credito|debit|debito)\w*|\b(?:rg|pin|fee|fees|id)\b"
+    r"|[0-9]\s*(?:reais|dollars?|dolares?|euros?|usd|brl|eur)\b"
     r"|r\$|\$|\u20ac"
 )
 
@@ -243,7 +244,15 @@ def validate_card(
         number = str(ContactKey.parse(number_raw))
     except InvalidContactKey as error:
         raise CardError("bad_counterpart", "the counterpart number is not valid") from error
-    if number == str(ContactKey.parse(connected_number)):
+    written = re.sub(r"[^0-9]", "", _normalize(number_raw))
+    # A number that is not international would go to a stranger abroad: 11 98888 7777 read as a
+    # +1 number. Only a number with its country code is accepted (a "+" or 12 digits and more).
+    if written.startswith("0") or (
+        not _normalize(number_raw).strip().startswith("+") and len(written) <= 11
+    ):
+        raise CardError("bad_counterpart", "the number needs its country code")
+    own = str(ContactKey.parse(connected_number))
+    if number == own or (len(number) >= 10 and (number.endswith(own) or own.endswith(number))):
         raise CardError("bad_counterpart", "the counterpart is the owner's own number")
 
     shares: list[Share] = []

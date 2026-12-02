@@ -311,11 +311,25 @@ class Card:
         write_json_atomic(self._ws.contact_dir(self._key) / "card.json", payload)
 
 
+def _purge_errands(root: Path, cutoff: str) -> None:
+    """A finished errand keeps its card, which may hold values the owner shared: it goes with the
+    conversation, after the same retention window."""
+    for path in root.glob("errands/er-*.json"):
+        data = read_json(path, {})
+        if (
+            isinstance(data, dict)
+            and data.get("state") in ("done", "canceled", "expired", "failed")
+            and str(data.get("created_at", "")) < cutoff
+        ):
+            path.unlink()
+
+
 def purge_expired(ws: Workspace, now: datetime) -> int:
     """Drop transcript lines older than the retention window. Returns message lines removed."""
     policy = Policy.load(ws)
     cutoff = utc_iso(now - timedelta(days=policy.raw_retention_days))
     removed = 0
+    _purge_errands(ws.root, cutoff)
     # the customers' transcripts, the copies a migration left, and the console threads
     transcripts = [
         *ws.root.glob("contacts/*/transcript.jsonl"),

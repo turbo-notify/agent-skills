@@ -376,3 +376,90 @@ def test_the_errand_threads_are_purged_after_the_retention_window(tmp_path: Path
     append_jsonl(path, {**old, "id": "evt_new", "at": "2026-12-01T11:00:00Z", "text": "new"})
     purge_expired(rig.ws, T0)
     assert [row["id"] for row in read_jsonl(path) if row.get("kind") != "gone"] == ["evt_new"]
+
+
+# --- round 3 -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["11 98888 7777", "(11) 99999-0001", "011988887777", "005511988887777", "5511999990001"],
+)
+def test_a_counterpart_number_without_its_country_code_or_equal_to_the_owners_is_refused(
+    number: str,
+) -> None:
+    with pytest.raises(CardError) as error:
+        validate_card(raw_card(counterpart_number=number), connected_number=f.CONNECTED, now=NOW)
+    assert error.value.reason == "bad_counterpart"
+
+
+@pytest.mark.parametrize("number", ["+55 11 90000 0010", "5511900000010", "+351 912 345 678"])
+def test_an_international_number_is_accepted(number: str) -> None:
+    assert validate_card(raw_card(counterpart_number=number), connected_number=f.CONNECTED, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "goal",
+    [
+        "Order two pizzas, accept up to 80 reais",
+        "Buy two tickets, up to 200 reais",
+        "Negotiate the sinal, 300 reais ok",
+        "Confirm the 50 euros advance",
+        "Hire the plumber, accept any quote",
+        "Sign the lease contract",
+        "settle the debt",
+        "send crypto",
+        "donate to the school",
+        "deixe a gorjeta",
+    ],
+)
+def test_money_by_any_other_name_keeps_an_errand_off_level_two(goal: str) -> None:
+    with pytest.raises(CardError) as error:
+        card(autonomy=2, goal=goal)
+    assert error.value.reason == "autonomy_too_high"
+
+
+def test_the_closing_thanks_respects_the_cap_of_ten(tmp_path: Path) -> None:
+    from tn_assist.errands import Errands
+
+    rig = Rig(tmp_path)
+    rig.owner_says(REQUEST, FakeHarness(card_answer(autonomy=2, never=["change the date"])))
+    code = rig.store.all()[0].code
+    rig.owner_says(f"/ok {code}", FakeHarness(reply_answer(FIRST)))
+    rig.owner_says("/send 1")
+    errand = rig.store.all()[0]
+    for i in range(9):  # nine more messages left: ten in all
+        rig.store.mark_sent(errand.id, rig.at, "reply", f"k{i}")
+    before = len(rig.to_counterpart())
+    rig.counterpart_says(
+        "Confirmed for Tuesday",
+        FakeHarness(json.dumps({"action": "done", "reply": "Thanks a lot!", "result": "booked"})),
+    )
+    assert len(rig.to_counterpart()) == before  # the eleventh message did not leave
+    assert Errands(rig.ws).get(errand.id).state is State.DONE  # type: ignore[union-attr]
+
+
+def test_finished_errands_and_their_cards_are_purged_with_the_conversation(tmp_path: Path) -> None:
+    from tn_assist.memory import purge_expired
+
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    rig.store.cancel(errand_id)
+    card_file = rig.ws.path("errands", f"{errand_id}.json")
+    purge_expired(rig.ws, T0 + timedelta(days=30))
+    assert card_file.exists()  # inside the window
+    purge_expired(rig.ws, T0 + timedelta(days=100))
+    assert not card_file.exists()
+
+
+def test_forgetting_the_counterpart_removes_the_errand_data(tmp_path: Path) -> None:
+    from tn_assist.console import forget_contact
+    from tn_assist.paths import ContactKey
+
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    rig.owner_says("/send 1")
+    thread = rig.ws.path("errands", "threads", CLINIC + ".jsonl")
+    assert thread.exists()
+    forget_contact(rig.ws, ContactKey.parse(CLINIC), "configurator", rig.at)
+    assert not thread.exists() and not rig.ws.path("errands", f"{errand_id}.json").exists()

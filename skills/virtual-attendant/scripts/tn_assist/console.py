@@ -883,6 +883,15 @@ def _erase_from(root: Path, key: ContactKey) -> None:
         op = read_json(path, {})
         if isinstance(op, dict) and str(key) in (op.get("contact"), op.get("to")):
             path.unlink()
+    # the personal assistant's errands with this person: the conversation and the cards go, and an
+    # open errand stops with them (its queued messages were removed above)
+    thread = root / "errands" / "threads" / f"{key}.jsonl"
+    if thread.exists():
+        thread.unlink()
+    for card_file in (root / "errands").glob("er-*.json") if (root / "errands").is_dir() else []:
+        card = read_json(card_file, {})
+        if isinstance(card, dict) and card.get("card", {}).get("counterpart_number") == str(key):
+            card_file.unlink()
 
 
 def forget_contact(ws: Workspace, key: ContactKey, actor: str, now: datetime) -> None:
