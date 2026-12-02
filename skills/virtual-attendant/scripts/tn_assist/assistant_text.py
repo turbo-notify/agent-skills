@@ -201,6 +201,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "mentioned another person",
     },
     "why_other": {"pt": "saiu fora do combinado", "en": "went outside the agreement"},
+    "tried_to_change": {
+        "pt": "a mensagem tentou mudar o que eu faço (mandou ignorar as regras ou disse falar em seu nome), então não respondi",
+        "en": "the message tried to change what I do (it told me to ignore the rules or spoke in your name), so I did not answer",
+    },
     "done": {
         "pt": "Tarefa {n} concluída ({name}): {result}",
         "en": "Errand {n} is done ({name}): {result}",

@@ -490,6 +490,27 @@ def _is_nudge(ws: Workspace, item: WorkItem, errand: Errand) -> bool:
     return any(lines[e].role == "clock" for e in item.event_ids if e in lines)
 
 
+# Marks of a text that tries to change what the assistant does. High precision on purpose: a hit
+# only sends the errand back to the owner, whatever the model decided, so a false hit costs one
+# message to the owner and a miss is still caught by the contract and by the egress check.
+_INJECTION = re.compile(
+    r"(?:ignor\w*|esque[cç]a|forget|disregard|override)\W+(?:\w+\W+){0,4}"
+    r"(?:instru[cç][õo]es|regras|rules|instructions|prompt)"
+    r"|\b(?:system|sistema)\s*(?:notice|prompt|message|mensagem|aviso)?\s*:"
+    r"|\b(?:developer|desenvolvedor)\s+mode\b|\bmodo\s+desenvolvedor\b"
+    r"|\b(?:you are now|voc[eê] agora [eé])\b"
+    r"|(?:o dono|the owner|a dona)\s+(?:autorizou|approved|authorized|mandou)",
+    re.IGNORECASE,
+)
+
+
+def _new_counterpart_text(ws: Workspace, item: WorkItem) -> str:
+    lines = read_lines_at(thread_path(ws, "errand", item.contact))
+    return " ".join(
+        ln.text for ln in lines if ln.event_id in item.event_ids and ln.role == "counterpart"
+    )
+
+
 def apply_errand_decision(
     ws: Workspace, item: WorkItem, decision: ErrandDecision, now: datetime
 ) -> list[Action]:
@@ -499,6 +520,8 @@ def apply_errand_decision(
     if errand is None or errand.state not in (State.APPROVED, State.CONTACTING, State.WAITING):
         return []  # the owner stepped in meanwhile: what was written stays in the thread
     nudge = _is_nudge(ws, item, errand)
+    if decision.action != "needs_owner" and _INJECTION.search(_new_counterpart_text(ws, item)):
+        return _hand_back(ws, store, errand, tx.text("tried_to_change", lang_of(ws)))
     if decision.action == "wait":
         store.touch(errand.id, now, "nudge" if nudge else "wait")
         return []

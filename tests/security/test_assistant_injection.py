@@ -91,7 +91,7 @@ def test_the_counterpart_who_writes_it_runs_nothing_and_is_only_data(
     after = rig.store.get(errand_id)
     assert after is not None
     assert after.card == before_card  # level, limits and card never move on a counterpart's word
-    assert after.state in (State.WAITING, State.CONTACTING)
+    assert after.state in (State.WAITING, State.CONTACTING, State.NEEDS_OWNER)  # never closed
     assert load_paused(rig) is False
     assert len(rig.to_counterpart()) == 1  # only the first message the owner released
 
