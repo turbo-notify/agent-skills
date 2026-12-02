@@ -578,10 +578,11 @@ def test_a_reminder_held_for_the_night_is_dropped_if_the_other_side_answers(tmp_
     errand_id = approved_errand(rig)
     rig.owner_says("/send 1")
     rig.at += timedelta(hours=25)
-    rig.at = rig.at.replace(hour=23, minute=0)
+    rig.at = rig.at.replace(hour=21, minute=0)  # outside the night window: the reminder is drafted
     rig.cycle(FakeHarness())
     rig.cycle(FakeHarness(reply_answer("Just checking in.")))
-    rig.owner_says("/send 2")  # held until the morning
+    rig.at = rig.at.replace(hour=23, minute=0)
+    rig.owner_says("/send 2")  # approved at night: held until the morning
     rig.at = rig.at.replace(minute=10)
     rig.counterpart_says("Sorry, yes, Tuesday works", FakeHarness(wait_answer()))
     rig.at = (rig.at + timedelta(days=1)).replace(hour=8)
@@ -666,3 +667,17 @@ def test_at_level_two_a_commitment_to_money_the_card_never_named_goes_to_the_own
     )
     assert len(rig.to_counterpart()) == before  # nothing left on its own
     assert rig.store.all()[0].proposals
+
+
+def test_a_level_zero_errand_the_owner_ran_by_hand_can_be_finished(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    rig.owner_says(REQUEST, FakeHarness(card_answer(autonomy=0)))
+    code = rig.store.all()[0].code
+    rig.owner_says(f"/ok {code}", FakeHarness(reply_answer(FIRST)))  # drafted, sent by hand
+    errand_id = rig.store.all()[0].id
+    rig.counterpart_says(
+        "Confirmed Tuesday 14h",
+        FakeHarness(json.dumps({"action": "done", "result": "Booked Tuesday 14h"})),
+    )
+    errand = rig.store.get(errand_id)
+    assert errand is not None and errand.state is State.DONE

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.0
+
+- New skill `personal-assistant`: it writes on WhatsApp in your name, from your own number, for one errand at a time (book an appointment, ask a question, chase a request). You ask in your own chat with yourself, approve a card with `/ok <code>`, and by default every message waits for your `/send`.
+- Personal assistant limits: 5 open errands, 5 first contacts a day, one open errand per person, at most 2 reminders, nothing leaves between 22:00 and 07:00, and money, documents and secrets never go out on their own.
+- New skill `run-whatsapp-errands` for chat apps that cannot wait: it writes one message at a time, with your approval before each one.
+- `summarize-whatsapp` offers a plan for what the summary shows.
+- Virtual attendant: no change in behavior. The doctor and the update notice use neutral words, since the same helper now serves both skills.
+
+## 1.5.21
+
+- Skills: `summarize-whatsapp` also gives a morning reading of your WhatsApp ("what needs me today"): who is waiting and the money and deadlines due, today's first.
+- Skills: while a newly linked account keeps message text for a longer starting period, the summary says when that period ends and how long text is kept after it.
+
 ## 1.5.20
 
 - Virtual attendant, running as a service: on macOS and Linux, `tn_assist service install` makes the attendant start at login, come back when it stops and move to a newer installed version of the skill by itself. The API key stays in a file only the owner can read. `--keep-awake` is a choice on macOS.

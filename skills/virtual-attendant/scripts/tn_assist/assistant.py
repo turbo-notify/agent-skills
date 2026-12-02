@@ -709,7 +709,8 @@ def _finish(
     now: datetime,
 ) -> list[Action]:
     assert decision.result is not None
-    if errand.sent_count == 0:  # nothing was ever said: there is nothing to close
+    # nothing was ever said or drafted (the owner may have sent it by hand): nothing to close
+    if errand.sent_count == 0 and errand.last_sent_at is None and errand.first_released_at is None:
         return _hand_back(ws, store, errand, tx.text("done_before_sending", lang_of(ws)))
     actions: list[Action] = []
     queued = sum(1 for op in outbox_pending(ws) if op.get("errand") == errand.id)
