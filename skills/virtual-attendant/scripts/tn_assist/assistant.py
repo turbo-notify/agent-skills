@@ -690,9 +690,11 @@ def _finish(
     if errand.sent_count == 0:  # nothing was ever said: there is nothing to close
         return _hand_back(ws, store, errand, tx.text("done_before_sending", lang_of(ws)))
     actions: list[Action] = []
+    queued = sum(1 for op in outbox_pending(ws) if op.get("errand") == errand.id)
     if (
         decision.reply
         and errand.card.autonomy is Autonomy.POLICY
+        and errand.sent_count + queued < MAX_AUTO_MESSAGES
         and _checked(ws, store, errand, decision.reply, now).ok
     ):
         actions.append(_send(ws, errand, decision.reply, "thanks", item.id, now))
