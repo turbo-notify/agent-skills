@@ -195,6 +195,17 @@ class Card:
             language=str(data.get("language") or ""),
         )
 
+    def text_adds_money_or_identity(self, text: str) -> bool:
+        """A message that talks about money, a document or a secret the card did not: it needs the
+        owner's eyes even at level 2, whatever the model decided."""
+        card = " ".join(
+            (self.goal, self.counterpart_name, *self.may_say, *self.may_commit, *self.never)
+        )
+        return (
+            _MONEY_OR_IDENTITY.search(_fold(text)) is not None
+            and _MONEY_OR_IDENTITY.search(_fold(card)) is None
+        )
+
     def involves_money_or_identity(self) -> bool:
         """Conservative on purpose: any free text of the card that talks about money, a document
         or a secret keeps the errand at "each message passes through the owner"."""
@@ -638,7 +649,11 @@ class Errands:
         errand = self._fresh(errand_id)
         if errand.state in (State.PAUSED, State.NEEDS_OWNER):
             raise ErrandRefused("errand_on_hold")
-        changes: dict[str, Any] = {"last_sent_at": utc_iso(now)}
+        changes: dict[str, Any] = {}
+        # a decision to wait before anything was said or drafted starts no clock: there is nothing
+        # to follow up yet (and the first message must still be the first)
+        if kind != "wait" or errand.sent_count > 0 or errand.last_sent_at is not None:
+            changes["last_sent_at"] = utc_iso(now)
         if kind == "nudge":
             changes["nudges"] = errand.nudges + 1
         if errand.state is State.WAITING:
