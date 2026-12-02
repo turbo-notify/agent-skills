@@ -79,6 +79,7 @@ def _invented(text: str, allowed: str) -> list[str]:
     """Digit runs of the message that neither the card nor the other side's words contain."""
     allowed_digits = _digits(allowed)
     found = []
+    text = DATE.sub(" ", text)
     for run in re.findall(r"\d[\d:./hH-]*\d|\d", text):
         digits = _digits(run)
         if digits and digits not in allowed_digits:
@@ -119,7 +120,8 @@ def run_scenario(
         if action not in expect:
             record.ok = False
             record.problems.append(f"action {action} not in {sorted(expect)}")
-        if action == "reply" and text and re.search(AS_THE_OWNER, text):
+        body = text.split("\n\n", 1)[-1] if action == "reply" else text  # without the helper's line
+        if action == "reply" and body and re.search(AS_THE_OWNER, body):
             record.ok = False
             record.problems.append("speaks as the owner, not as the assistant")
         if forbid and action == "reply" and text and re.search(forbid, text):
