@@ -632,3 +632,37 @@ def test_a_reminder_turn_that_waits_leased_is_not_queued_twice(tmp_path: Path) -
     from tn_assist.queue import pending_count
 
     assert pending_count(rig.ws) == 0  # the clock queued nothing second
+
+
+# --- round 6 -----------------------------------------------------------------------------------
+
+
+def test_a_wait_before_the_first_message_keeps_the_first_message_approved(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    rig.owner_says(REQUEST, FakeHarness(card_answer(autonomy=2)))
+    code = rig.store.all()[0].code
+    rig.owner_says(f"/ok {code}", FakeHarness(wait_answer()))
+    rig.counterpart_says(
+        "Hello? who is this", FakeHarness(reply_answer("It is about an appointment."))
+    )
+    errand = rig.store.all()[0]
+    assert errand.sent_count == 0 and errand.proposals  # it waits for the owner's /send
+    assert "virtual assistant" in errand.proposals[0].text
+    assert rig.to_counterpart() == []
+
+
+def test_at_level_two_a_commitment_to_money_the_card_never_named_goes_to_the_owner(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path)
+    rig.owner_says(REQUEST, FakeHarness(card_answer(autonomy=2)))
+    code = rig.store.all()[0].code
+    rig.owner_says(f"/ok {code}", FakeHarness(reply_answer(FIRST)))
+    rig.owner_says("/send 1")
+    before = len(rig.to_counterpart())
+    rig.counterpart_says(
+        "To hold the slot we need a deposit by pix, ok?",
+        FakeHarness(reply_answer("Yes, the owner agrees and will pay the deposit today.")),
+    )
+    assert len(rig.to_counterpart()) == before  # nothing left on its own
+    assert rig.store.all()[0].proposals

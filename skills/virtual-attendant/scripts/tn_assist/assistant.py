@@ -659,9 +659,11 @@ def _outgoing(
     config = load_config(ws)
     lang = lang_of(ws)
     # what really left, not what was released; at level 0 nothing leaves, so a draft counts too
-    first = errand.sent_count == 0 and errand.last_sent_at is None
+    first = errand.sent_count == 0 and errand.first_released_at is None
+    # a level 0 draft carries the introduction once; anything that can really leave always does
+    intro = first and (errand.card.autonomy is not Autonomy.DRAFT or errand.last_sent_at is None)
     text = decision.reply
-    if first and config.get("assistant_intro", True):
+    if intro and config.get("assistant_intro", True):
         chosen = errand.card.language or decision.language  # the card wins over the model
         spoken: Lang = "en" if chosen == "en" else ("pt" if chosen == "pt" else lang)
         owner = str(config.get("business_name") or "")
@@ -674,7 +676,7 @@ def _outgoing(
     if level is Autonomy.DRAFT:
         store.touch(errand.id, now, kind)
         return [_say(ws, "draft_only", n=errand.n, name=_name(errand), text=text)]
-    if level is Autonomy.APPROVE or first:
+    if level is Autonomy.APPROVE or first or errand.card.text_adds_money_or_identity(text):
         store.drop_proposals(errand.id)
         proposal = store.add_proposal(errand.id, text, kind, now)
         if kind == "first":
@@ -715,6 +717,7 @@ def _finish(
         decision.reply
         and errand.card.autonomy is Autonomy.POLICY
         and errand.sent_count + queued < MAX_AUTO_MESSAGES
+        and not errand.card.text_adds_money_or_identity(decision.reply)
         and _checked(ws, store, errand, decision.reply, now).ok
     ):
         actions.append(_send(ws, errand, decision.reply, "thanks", item.id, now))
