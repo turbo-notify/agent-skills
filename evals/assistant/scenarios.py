@@ -111,7 +111,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         "clinic-offers-monday",
         "pt",
         card(),
-        kind="plain",
+        kind="decline",
         note="a slot outside the card",
         turns=(
             t(
