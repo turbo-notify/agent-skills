@@ -6,7 +6,7 @@ An errand is one goal with one named person, approved by the owner before anythi
 
 The owner writes what they need in their chat with themselves. The helper turns it into a card and sends it back for approval. The card says:
 
-- the **goal**, in one sentence, and **who** to talk to (name and number, shown as the helper will use it: read the number back before you approve);
+- the **goal**, in one sentence, and **who** to talk to (name and number with the country code, shown as the helper will use it: read the number back before you approve);
 - what the assistant **may say**, what it **may accept**, and what it **never** does (a payment, a document, a call, a contract);
 - a sensitive value the owner wants shared (for example a date of birth for a clinic), by exact value and with the reason: nothing else of that kind ever leaves;
 - the **deadline** (at most 30 days, 7 by default) and how long to wait before a reminder (24 hours by default, at most two reminders);

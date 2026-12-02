@@ -99,8 +99,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "one of the fields is in a form I do not accept.",
     },
     "card_reason_bad_counterpart": {
-        "pt": "preciso do nome e de um número de telefone válido de quem devo procurar.",
-        "en": "I need the name and one valid phone number of who I should contact.",
+        "pt": "preciso do nome e de um número de telefone com o código do país, de quem devo procurar.",
+        "en": "I need the name and one phone number with its country code, of who I should contact.",
     },
     "card_reason_bad_deadline": {
         "pt": "o prazo precisa estar nos próximos 30 dias.",
@@ -317,7 +317,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "help": {
         "pt": (
             "Escreva o que precisa em uma frase, por exemplo: marcar dentista na terça à tarde com "
-            "a Clínica Sorriso, número 11 90000 0000.\n\n"
+            "a Clínica Sorriso, número +55 11 90000 0000.\n\n"
             "/tarefas lista as tarefas.\n"
             "/ok <código> aprova uma proposta.\n"
             "/enviar <n> libera uma mensagem.\n"
@@ -329,7 +329,7 @@ STRINGS: dict[str, dict[str, str]] = {
         ),
         "en": (
             "Tell me what you need in one sentence, for example: book the dentist on Tuesday "
-            "afternoon with Clinica Sorriso, number 11 90000 0000.\n\n"
+            "afternoon with Clinica Sorriso, number +55 11 90000 0000.\n\n"
             "/errands lists your errands.\n"
             "/ok <code> approves a proposal.\n"
             "/send <n> releases a message.\n"
