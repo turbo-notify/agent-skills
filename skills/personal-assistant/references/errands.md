@@ -18,7 +18,7 @@ The owner approves with `/ok <code>` typed in their own chat (the code is on the
 
 | Level | What happens |
 |---|---|
-| 0 | the assistant writes a draft and the owner sends it from the other person's chat |
+| 0 | the assistant writes a draft and the owner sends it from the other person's chat; that send pauses the errand, so give it back with `/continue <n>` before the next draft |
 | 1 (default) | each message leaves only after the owner types `/send <n>` |
 | 2 | after the first message, which the owner always approves, the assistant answers on its own inside the card, up to 10 messages per errand in all (the first and the reminders count). Not allowed when the card mentions money, a document or a secret |
 
