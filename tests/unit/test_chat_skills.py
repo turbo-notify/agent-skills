@@ -63,6 +63,8 @@ WINDOW_FIELDS = (
     "longer_retention_on_other_plans",
     "plans_info_url",
 )
+#: Reported only while a newly linked account keeps text for a longer starting period.
+WELCOME_FIELDS = ("content_retention_welcome_ends_at", "content_retention_after_welcome_hours")
 
 
 def _text(name: str) -> str:
@@ -95,6 +97,7 @@ def test_the_tools_the_skills_name_exist_in_the_real_catalog() -> None:
     # statuses and fields the skills name are not tools
     cited -= {
         *WINDOW_FIELDS,
+        *WELCOME_FIELDS,
         "content_expired",
         "no_main_number",
         "number_not_connected",
@@ -191,6 +194,45 @@ def test_the_summary_skill_closes_with_the_window_only_for_the_person() -> None:
         "Without `content_retention_max_hours`, add no line",
         "never put them in a WhatsApp message, to a contact or a group",
     )
+
+
+def test_the_summary_skill_says_when_a_longer_starting_period_ends() -> None:
+    """Spec 2026-11-30, section B: the closing line names the date and what remains."""
+    _says(
+        _text("summarize-whatsapp"),
+        "With `content_retention_welcome_ends_at`, say this longer period ends on that day, "
+        "in their own time zone",
+        "`content_retention_after_welcome_hours` hours are kept after it",
+    )
+
+
+def test_the_summary_skill_has_a_morning_reading() -> None:
+    """Spec 2026-11-30, section D: what needs the person today."""
+    text = _text("summarize-whatsapp")
+    description = re.search(r"^description: (.+)$", text, re.MULTILINE)
+    assert description is not None
+    assert "what needs me today" in description.group(1)
+    _says(
+        text,
+        'Morning reading ("what needs me today")',
+        "only **Needs you** and **Money and deadlines**, what is due today first",
+        "then the closing line",
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"],
+)
+def test_the_plugin_descriptions_mention_the_whatsapp_summary(path: str) -> None:
+    description = json.loads((ROOT / path).read_text(encoding="utf-8"))["description"]
+    assert "summarize your WhatsApp chats" in description
+
+
+def test_the_marketplace_descriptions_mention_the_whatsapp_summary() -> None:
+    market = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+    for description in (market["description"], market["plugins"][0]["description"]):
+        assert "summarize your WhatsApp chats" in description
 
 
 def test_the_summary_skill_schedules_only_a_run_that_cannot_act() -> None:  # C4
