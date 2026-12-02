@@ -463,3 +463,52 @@ def test_forgetting_the_counterpart_removes_the_errand_data(tmp_path: Path) -> N
     assert thread.exists()
     forget_contact(rig.ws, ContactKey.parse(CLINIC), "configurator", rig.at)
     assert not thread.exists() and not rig.ws.path("errands", f"{errand_id}.json").exists()
+
+
+# --- round 4 -----------------------------------------------------------------------------------
+
+
+def test_at_level_zero_the_drafted_reminders_still_end_in_silence(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    rig.owner_says(REQUEST, FakeHarness(card_answer(autonomy=0, follow_up_minutes=30)))
+    code = rig.store.all()[0].code
+    rig.owner_says(f"/ok {code}", FakeHarness(reply_answer(FIRST)))
+    errand_id = rig.store.all()[0].id
+    for _ in range(6):
+        rig.at += timedelta(minutes=31)
+        rig.cycle(FakeHarness())
+        rig.cycle(FakeHarness(reply_answer("Just checking in.")))
+    assert rig.store.get(errand_id).state is State.NEEDS_OWNER  # type: ignore[union-attr]
+    assert rig.owner_got("did not answer errand 1 after 2 reminders")
+
+
+def test_a_reminder_turn_dropped_by_a_pause_is_asked_for_again(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    rig.owner_says("/send 1")
+    rig.at += timedelta(hours=25)
+    rig.cycle(FakeHarness())  # the clock queues the reminder turn
+    rig.owner_says("/pause")  # ... and a pause drops it
+    rig.cycle(FakeHarness())
+    rig.owner_says("/continue")
+    rig.cycle(FakeHarness())  # the clock asks again
+    harness = FakeHarness(reply_answer("Just checking in."))
+    rig.cycle(harness)
+    assert len(harness.children) == 1 and rig.store.get(errand_id).proposals  # type: ignore[union-attr]
+
+
+def test_the_pause_and_the_recipient_are_checked_when_a_message_is_handed_out(
+    tmp_path: Path,
+) -> None:
+    from tn_assist.assistant import guard_delivery
+    from tn_assist.config import load_config, save_config
+
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    op = {"errand": errand_id, "to": CLINIC, "kind": "first"}
+    assert guard_delivery(rig.ws, op)
+    assert not guard_delivery(rig.ws, {**op, "to": "5511900000099"})  # not the counterpart
+    config = load_config(rig.ws)
+    config["paused"] = True
+    save_config(rig.ws, config)
+    assert not guard_delivery(rig.ws, op)  # the general pause

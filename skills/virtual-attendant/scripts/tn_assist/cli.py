@@ -41,6 +41,7 @@ from tn_assist.assistant import (
     errand_answerable,
     guard_delivery,
     held_until,
+    on_undelivered,
     run_clock,
     store_of,
 )
@@ -406,13 +407,24 @@ def cmd_reminders(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_delivered(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
-    """The agent sent a delivery of an errand: the errand moves on and the outbox forgets it."""
+    """The agent sent a delivery: the errand moves on and the outbox forgets it. With
+    ``--refused <cause>`` the platform refused it for good: the owner is told and the errand
+    waits for them, as the runner does."""
     now = _now(args)
     for op in outbox_pending(ws):
-        if op.get("idempotency_key") == args.key:
-            after_delivery(ws, op, now)
+        if op.get("idempotency_key") != args.key:
+            continue
+        if args.refused:
+            actions = on_undelivered(ws, op, args.refused) if op.get("errand") else []
             outbox_done(ws, op)
-            return {"delivered": True}
+            return {
+                "delivered": False,
+                "refused": True,
+                "deliveries": _deliveries(ws, actions, f"undelivered-{args.key}", now),
+            }
+        after_delivery(ws, op, now)
+        outbox_done(ws, op)
+        return {"delivered": True}
     return {"delivered": False}
 
 
@@ -799,6 +811,7 @@ def _parser() -> argparse.ArgumentParser:
     add("reminders")
     p = add("delivered")
     p.add_argument("--key", required=True)
+    p.add_argument("--refused", default=None, help="the platform refused it for good: the cause")
     p = add("report-failure")
     p.add_argument("--cause", required=True)
     p.add_argument("--cycle", required=True)

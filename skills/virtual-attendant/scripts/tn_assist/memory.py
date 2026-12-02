@@ -329,13 +329,15 @@ def purge_expired(ws: Workspace, now: datetime) -> int:
     policy = Policy.load(ws)
     cutoff = utc_iso(now - timedelta(days=policy.raw_retention_days))
     removed = 0
-    _purge_errands(ws.root, cutoff)
+    for root in (ws.root, *ws.root.glob("backup/*")):  # a migration's copy keeps nothing longer
+        _purge_errands(root, cutoff)
     # the customers' transcripts, the copies a migration left, and the console threads
     transcripts = [
         *ws.root.glob("contacts/*/transcript.jsonl"),
         *ws.root.glob("backup/*/contacts/*/transcript.jsonl"),
         *ws.root.glob("threads/*/*.jsonl"),
         *ws.root.glob("errands/threads/*.jsonl"),  # what the personal assistant said and heard
+        *ws.root.glob("backup/*/errands/threads/*.jsonl"),
         *ws.root.glob("backup/*/threads/*/*.jsonl"),
     ]
     for transcript in transcripts:

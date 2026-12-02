@@ -38,7 +38,7 @@ from tn_assist.i18n import Lang
 from tn_assist.memory import read_lines_at
 from tn_assist.paths import Workspace
 from tn_assist.queue import WorkItem, complete, drop_outbox_for, enqueue, mark_handled
-from tn_assist.store import append_jsonl_once
+from tn_assist.store import append_jsonl_once, read_json
 from tn_assist.threads import thread_path
 from tn_assist.timeutil import local_minute, utc_iso
 
@@ -204,6 +204,23 @@ def _send(
 
 
 # --- starting and waking an errand -----------------------------------------------------------
+
+
+def _in_flight(ws: Workspace, errand: Errand) -> bool:
+    """Whether the errand has a turn queued or running, or a message on its way out: a reminder
+    asked for now would repeat what is already happening."""
+    number = errand.card.counterpart_number
+    if any(op.get("errand") == errand.id for op in outbox_pending(ws)):
+        return True
+    if ws.path("queue", "pending", f"errand__{number}.json").exists():
+        return True
+    leased = ws.path("queue", "leased")
+    for path in leased.glob("*.json") if leased.is_dir() else []:
+        payload = read_json(path, {})
+        item = payload.get("item", payload) if isinstance(payload, dict) else {}
+        if item.get("kind") == "errand" and item.get("contact") == number:
+            return True
+    return False
 
 
 def _enqueue_turn(
@@ -649,7 +666,7 @@ def _outgoing(
     verdict = _checked(ws, store, errand, text, now)
     if not verdict.ok:
         return _blocked(ws, store, errand, verdict.reasons)
-    kind = "first" if first else ("nudge" if nudge else "reply")
+    kind = "nudge" if nudge else ("first" if first else "reply")
     level = errand.card.autonomy
     if level is Autonomy.DRAFT:
         store.touch(errand.id, now, kind)
@@ -727,10 +744,11 @@ def run_clock(ws: Workspace, now: datetime) -> list[Action]:
             elif due.action == "silence":
                 store.needs_owner(errand.id, "silence")
                 actions.append(_say(ws, "silence", n=errand.n, name=_name(errand), k=errand.nudges))
-            elif due.action == "nudge":
-                _enqueue_turn(
-                    ws, errand, f"nudge-{errand.id}-{errand.last_sent_at}", "clock", "-", now
-                )
+            elif due.action == "nudge" and not _in_flight(ws, errand):
+                # a reminder whose turn was dropped (a pause, an outage) is asked for again; one
+                # still queued or running, or a message on its way out, is not queued twice
+                stamp = now.strftime("%Y%m%dT%H%M%S")
+                _enqueue_turn(ws, errand, f"nudge-{errand.id}-{stamp}", "clock", "-", now)
         except (ErrandRefused, IllegalTransition):
             continue
     return actions
