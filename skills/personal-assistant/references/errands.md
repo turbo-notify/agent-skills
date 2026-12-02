@@ -28,7 +28,7 @@ waiting for `/ok`, approved, my turn to answer, waiting for an answer, waiting f
 
 ## When it goes back to the owner
 
-The assistant stops and tells the owner in their chat when the other side asks for money, a document, a password or code, a call, a contract or anything the card does not cover, when its own message would break the card (the helper refuses it and says why), when a message cannot be delivered, when nobody answers after two reminders, and when the deadline passes. The owner decides with `/continue <n>` and what to do next, or `/cancel <n>`.
+The assistant stops and tells the owner in their chat when the other side asks for money, a document, a password or code, a call, a contract or anything the card does not cover, when its own message would break the card (the helper refuses it and says why), when a message cannot be delivered, and when nobody answers after two reminders. The owner decides with `/continue <n>` and what to do next, or `/cancel <n>`. When the deadline passes the errand ends as expired and the owner is told; to try again, ask for a new errand.
 
 ## Limits that the helper enforces
 

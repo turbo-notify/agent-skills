@@ -727,7 +727,7 @@ def run_clock(ws: Workspace, now: datetime) -> list[Action]:
                 actions.append(_say(ws, "silence", n=errand.n, name=_name(errand), k=errand.nudges))
             elif due.action == "nudge":
                 _enqueue_turn(
-                    ws, errand, f"nudge-{errand.id}-{errand.nudges + 1}", "clock", "-", now
+                    ws, errand, f"nudge-{errand.id}-{errand.last_sent_at}", "clock", "-", now
                 )
         except (ErrandRefused, IllegalTransition):
             continue

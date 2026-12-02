@@ -261,8 +261,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Everything is stopped. No message goes out and no errand moves until you send /continue.",
     },
     "resumed_all": {
-        "pt": "Voltei. Mensagens que chegaram durante a pausa ficam guardadas: use /continuar <n> numa tarefa para eu responder.",
-        "en": "I am back. Messages that came during the pause are kept: use /continue <n> on an errand for me to answer.",
+        "pt": "Voltei. Retomo as tarefas que esperaram durante a pausa.",
+        "en": "I am back. I pick up the errands that waited during the pause.",
     },
     "continued": {
         "pt": "Voltei à tarefa {n}. Vou ver o que falta responder.",

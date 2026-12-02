@@ -321,6 +321,7 @@ def purge_expired(ws: Workspace, now: datetime) -> int:
         *ws.root.glob("contacts/*/transcript.jsonl"),
         *ws.root.glob("backup/*/contacts/*/transcript.jsonl"),
         *ws.root.glob("threads/*/*.jsonl"),
+        *ws.root.glob("errands/threads/*.jsonl"),  # what the personal assistant said and heard
         *ws.root.glob("backup/*/threads/*/*.jsonl"),
     ]
     for transcript in transcripts:
