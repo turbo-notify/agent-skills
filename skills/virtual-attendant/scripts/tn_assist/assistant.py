@@ -192,8 +192,6 @@ def _key(errand: Errand, seed: str, text: str) -> str:
 def _send(
     ws: Workspace, errand: Errand, text: str, kind: str, seed: str, now: datetime
 ) -> ErrandSend:
-    event_id = f"sent-{errand.id}-{seed}"
-    _thread_line(ws, errand, event_id, "assistant", text, now)
     return ErrandSend(
         errand_id=errand.id,
         to=errand.card.counterpart_number,
@@ -239,7 +237,7 @@ def start_errand(ws: Workspace, errand: Errand, now: datetime) -> None:
 
 def _number(args: str) -> int | None:
     token = args.split()[0] if args.split() else ""
-    return int(token) if token.isdigit() else None
+    return int(token) if token.isascii() and token.isdigit() else None
 
 
 def _errand_by(ws: Workspace, args: str) -> tuple[Errand | None, str]:
@@ -264,6 +262,8 @@ def _cmd_ok(ws: Workspace, args: str, now: datetime) -> list[Action]:
 
 def _cmd_send(ws: Workspace, args: str, now: datetime) -> list[Action]:
     store = store_of(ws)
+    if load_config(ws).get("paused"):  # the proposal stays where it is
+        return [_say(ws, "general_pause")]
     n = _number(args)
     if n is None:
         return [_say(ws, "unknown_proposal", p=args or "?")]
@@ -321,6 +321,10 @@ def _cmd_continue(ws: Workspace, args: str, now: datetime) -> list[Action]:
         config = load_config(ws)
         config["paused"] = False
         save_config(ws, config)
+        stamp = now.strftime("%Y%m%dT%H%M%S")
+        for waiting in store_of(ws).open():
+            if waiting.state in (State.APPROVED, State.CONTACTING) and not waiting.proposals:
+                _enqueue_turn(ws, waiting, f"resume-{waiting.id}-{stamp}", "continue", "-", now)
         return [_say(ws, "resumed_all")]
     errand, instruction = _errand_by(ws, args)
     if errand is None or errand.state not in LIVE:
@@ -362,7 +366,11 @@ def _cmd_list(ws: Workspace, args: str, now: datetime) -> list[Action]:
 
 def _cmd_level(ws: Workspace, args: str, now: datetime) -> list[Action]:
     parts = args.split()
-    if len(parts) != 2 or not parts[0].isdigit() or parts[1] not in ("0", "1", "2"):
+    if (
+        len(parts) != 2
+        or not (parts[0].isascii() and parts[0].isdigit())
+        or parts[1] not in ("0", "1", "2")
+    ):
         return [_say(ws, "level_usage")]
     errand = store_of(ws).by_number(int(parts[0]))
     if errand is None:
@@ -441,7 +449,11 @@ def run_owner_item(ws: Workspace, item: WorkItem, now: datetime) -> tuple[list[A
             needs_model = True
             continue
         name, args = parsed
-        actions += _HANDLERS[name](ws, args, now)
+        try:
+            actions += _HANDLERS[name](ws, args, now)
+        except (ValueError, TypeError, KeyError, ErrandRefused, IllegalTransition):
+            # one bad command must not block the owner's other lines or stall the queue
+            actions.append(_say(ws, "command_failed"))
         mark_handled(ws, item.id, event_id)
     if not needs_model:
         complete(ws, item.id)
@@ -519,10 +531,27 @@ def apply_errand_decision(
     complete(ws, item.id)
     if errand is None or errand.state not in (State.APPROVED, State.CONTACTING, State.WAITING):
         return []  # the owner stepped in meanwhile: what was written stays in the thread
+    try:
+        return _decide(ws, store, errand, item, decision, now)
+    except (ErrandRefused, IllegalTransition):
+        # a decision the state does not allow must not stop the runner: the owner decides
+        return _hand_back_safely(ws, store, errand, tx.text("something_went_wrong", lang_of(ws)))
+
+
+def _decide(
+    ws: Workspace,
+    store: Errands,
+    errand: Errand,
+    item: WorkItem,
+    decision: ErrandDecision,
+    now: datetime,
+) -> list[Action]:
     nudge = _is_nudge(ws, item, errand)
     if decision.action != "needs_owner" and _INJECTION.search(_new_counterpart_text(ws, item)):
         return _hand_back(ws, store, errand, tx.text("tried_to_change", lang_of(ws)))
     if decision.action == "wait":
+        if not nudge:
+            store.drop_proposals(errand.id)  # a reminder drafted before this reply is stale now
         store.touch(errand.id, now, "nudge" if nudge else "wait")
         return []
     if decision.action == "needs_owner":
@@ -530,6 +559,13 @@ def apply_errand_decision(
     if decision.action == "done":
         return _finish(ws, store, errand, decision, item, now)
     return _outgoing(ws, store, errand, decision, item, now, nudge)
+
+
+def _hand_back_safely(ws: Workspace, store: Errands, errand: Errand, reason: str) -> list[Action]:
+    try:
+        return _hand_back(ws, store, errand, reason)
+    except (ErrandRefused, IllegalTransition):
+        return []
 
 
 def _hand_back(ws: Workspace, store: Errands, errand: Errand, reason: str) -> list[Action]:
@@ -582,7 +618,7 @@ def _outgoing(
     assert decision.reply is not None
     config = load_config(ws)
     lang = lang_of(ws)
-    first = errand.first_released_at is None and errand.sent_count == 0
+    first = errand.sent_count == 0  # what really left, not what was released
     text = decision.reply
     if first and config.get("assistant_intro", True):
         chosen = errand.card.language or decision.language  # the card wins over the model
@@ -600,7 +636,21 @@ def _outgoing(
     if level is Autonomy.APPROVE or first:
         store.drop_proposals(errand.id)
         proposal = store.add_proposal(errand.id, text, kind, now)
-        return [_say(ws, "proposal", p=proposal.n, n=errand.n, name=_name(errand), text=text)]
+        if kind == "first":
+            return [_say(ws, "proposal", p=proposal.n, n=errand.n, name=_name(errand), text=text)]
+        # the owner approves an answer: show what it answers
+        last = _last_counterpart_text(ws, errand)
+        return [
+            _say(
+                ws,
+                "proposal_reply",
+                p=proposal.n,
+                n=errand.n,
+                name=_name(errand),
+                text=text,
+                last=last,
+            )
+        ]
     if errand.sent_count >= MAX_AUTO_MESSAGES:
         return _hand_back(ws, store, errand, "many messages")
     return [_send(ws, errand, text, kind, item.id, now)]
@@ -615,6 +665,8 @@ def _finish(
     now: datetime,
 ) -> list[Action]:
     assert decision.result is not None
+    if errand.sent_count == 0:  # nothing was ever said: there is nothing to close
+        return _hand_back(ws, store, errand, tx.text("done_before_sending", lang_of(ws)))
     actions: list[Action] = []
     if (
         decision.reply
@@ -682,6 +734,16 @@ def after_delivery(ws: Workspace, op: dict[str, Any], now: datetime) -> None:
     errand_id = op.get("errand")
     if not errand_id or op.get("kind") == "thanks":
         return
+    errand = store_of(ws).get(str(errand_id))
+    if errand is not None:  # said now, not when it was queued: a dropped message was never said
+        _thread_line(
+            ws,
+            errand,
+            f"sent-{errand.id}-{op.get('idempotency_key')}",
+            "assistant",
+            str(op.get("text")),
+            now,
+        )
     # the owner may have stepped in between the send and this note: then there is nothing to move
     with contextlib.suppress(ErrandRefused, IllegalTransition):
         store_of(ws).mark_sent(str(errand_id), now, str(op.get("kind") or "reply"))
@@ -698,6 +760,16 @@ def on_undelivered(ws: Workspace, op: dict[str, Any], cause: str) -> list[Action
     except (ErrandRefused, IllegalTransition):
         return []
     return [_say(ws, "message_failed", n=errand.n, name=_name(errand), cause=cause)]
+
+
+def give_up(ws: Workspace, item: WorkItem, now: datetime) -> list[Action]:
+    """The model could not be read or run for this item: tell the owner instead of going silent."""
+    if item.kind == "owner":
+        return [_say(ws, "owner_unreadable")]
+    errand = store_of(ws).for_counterpart(item.contact) if item.contact else None
+    if errand is None or errand.state not in LIVE:
+        return []
+    return _hand_back_safely(ws, store_of(ws), errand, tx.text("something_went_wrong", lang_of(ws)))
 
 
 def card_of(ws: Workspace, errand_id: str) -> Card | None:

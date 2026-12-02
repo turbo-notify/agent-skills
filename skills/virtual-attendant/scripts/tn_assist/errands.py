@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from tn_assist.egress import _fold
+from tn_assist.identity import has_secret, identity_values
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.store import read_json, write_json_atomic
 from tn_assist.timeutil import parse_iso, utc_iso
@@ -113,7 +114,7 @@ class ErrandRefused(RuntimeError):
 _MONEY_OR_IDENTITY = re.compile(
     r"\b(?:pag|pay|transfer|deposit|depos|fatur|invoice|bill|cobr|charg|boleto|pix|banc|bank"
     r"|dinheir|money|cart[ao]|cartoe|card|senh|passw|passport|cpf|cnpj|cnh|identi|document|token"
-    r"|codig|code|preco|price|valor|cost|licen|ssn|salar|wage|iban|swift|refund|reembols"
+    r"|codig|code|preco|price|valor|cost|licen|ssn|salar|wage|iban|swift|refund|reembols|birth|nasc|tax|fiscal|address|endere"
     r"|estorn|parcel|install?ment|credit|credito|debit|debito)\w*|\b(?:rg|pin|fee|fees|id)\b"
     r"|r\$|\$|\u20ac"
 )
@@ -297,6 +298,10 @@ def validate_card(
         autonomy=autonomy,
         language=str(language),
     )
+    shown = " ".join((goal, name, *card.may_say, *card.may_commit, *card.never))
+    if identity_values(shown, now) or has_secret(shown):
+        # such a value belongs in may_share, by exact value and with a reason: nowhere else
+        raise CardError("identity_in_card", "an identity value or a secret outside may_share")
     if card.autonomy is Autonomy.POLICY and card.involves_money_or_identity():
         raise CardError("autonomy_too_high", "money or identity never runs on its own")
     return card
@@ -508,7 +513,8 @@ class Errands:
             (
                 e
                 for e in self.all()
-                if e.state is State.DRAFT and hmac.compare_digest(e.code, code.strip())
+                if e.state is State.DRAFT
+                and hmac.compare_digest(e.code.encode(), code.strip().encode())
             ),
             None,
         )

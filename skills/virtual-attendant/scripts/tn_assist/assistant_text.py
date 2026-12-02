@@ -34,6 +34,26 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "Idioma das mensagens: {value}.",
         "en": "Language of the messages: {value}.",
     },
+    "card_reason_identity_in_card": {
+        "pt": "um documento, uma data de nascimento ou um segredo apareceu fora do campo de valores liberados; diga qual valor posso informar e por quê.",
+        "en": "a document, a birth date or a secret appeared outside the field of approved values; tell me which value I may give and why.",
+    },
+    "general_pause": {
+        "pt": "O assistente está em pausa geral e nada sai. Envie /continuar e depois /enviar de novo.",
+        "en": "The assistant is on a general pause and nothing goes out. Send /continue, then /send again.",
+    },
+    "done_before_sending": {
+        "pt": "o modelo deu a tarefa por concluída sem ter enviado nada",
+        "en": "the model called the errand done before anything was sent",
+    },
+    "command_failed": {
+        "pt": "Não consegui executar esse comando. Veja /ajuda e tente de novo.",
+        "en": "I could not run that command. See /help and try again.",
+    },
+    "something_went_wrong": {
+        "pt": "algo saiu do combinado dentro do assistente, então parei",
+        "en": "something went outside the agreement inside the assistant, so I stopped",
+    },
     "card_reason_bad_language": {
         "pt": "o idioma das mensagens precisa ser português ou inglês.",
         "en": "the language of the messages must be Portuguese or English.",
@@ -125,6 +145,10 @@ STRINGS: dict[str, dict[str, str]] = {
     "proposal": {
         "pt": "Mensagem {p} para {name} (tarefa {n}):\n\n{text}\n\nPara enviar: /enviar {p}",
         "en": "Message {p} to {name} (errand {n}):\n\n{text}\n\nTo send it: /send {p}",
+    },
+    "proposal_reply": {
+        "pt": "{name} escreveu: {last}\n\nMensagem {p} para {name} (tarefa {n}):\n\n{text}\n\nPara enviar: /enviar {p}",
+        "en": "{name} wrote: {last}\n\nMessage {p} to {name} (errand {n}):\n\n{text}\n\nTo send it: /send {p}",
     },
     "draft_only": {
         "pt": (
@@ -327,6 +351,8 @@ STRINGS: dict[str, dict[str, str]] = {
     "wait_unit_minutes": {"pt": "{k} minutos", "en": "{k} minutes"},
     "wait_unit_hours": {"pt": "{k} horas", "en": "{k} hours"},
     "wait_unit_days": {"pt": "{k} dias", "en": "{k} days"},
+    "wait_unit_hour_one": {"pt": "1 hora", "en": "1 hour"},
+    "wait_unit_day_one": {"pt": "1 dia", "en": "1 day"},
 }
 
 
@@ -337,7 +363,15 @@ def text(key: str, lang: Lang, **fields: Any) -> str:
 
 def wait_words(minutes: int, lang: Lang) -> str:
     if minutes % (24 * 60) == 0:
-        return text("wait_unit_days", lang, k=minutes // (24 * 60))
+        days = minutes // (24 * 60)
+        return (
+            text("wait_unit_day_one", lang) if days == 1 else text("wait_unit_days", lang, k=days)
+        )
     if minutes % 60 == 0:
-        return text("wait_unit_hours", lang, k=minutes // 60)
+        hours = minutes // 60
+        return (
+            text("wait_unit_hour_one", lang)
+            if hours == 1
+            else text("wait_unit_hours", lang, k=hours)
+        )
     return text("wait_unit_minutes", lang, k=minutes)

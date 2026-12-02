@@ -16,7 +16,7 @@ Run this once per number, in a conversation with the person who owns it. Talk to
 
 ## 3. Find the organization id
 
-Only events carry it. Call `list_events` with `limit` 1 and the chosen `number_id`. If there is none, call `send_text` to the connected number itself with "Setting up the assistant", wait a few seconds and call `list_events` again. Say what you did.
+Only events carry it. Call `list_events` with `limit` 1 and the chosen `number_id`. If there is none, call `send_text` to the connected number itself with "Setting up the assistant", wait a few seconds and call `list_events` again. Say what you did. If there is still no event after a minute, ask the person to write one message to the number from another phone and try again.
 
 ## 4. Create the workspace
 
@@ -30,15 +30,15 @@ tn_assist init --profile assistant --connected <digits> --owner "<name>" --lang 
 tn_assist cursor --from-page <the file with the list_events result of step 3>
 ```
 
-The cursor step keeps old messages from being read as new. If the variables do not persist between commands, pass `--base`, `--org` and `--number` before the subcommand.
+The cursor step keeps old messages from being read as new. If the variables do not persist between commands, pass `--base`, `--org` and `--number` before the subcommand. To run `tn_assist` many times, define a shell function (`tn_assist() { python3 <folder>/scripts/tn_assist "$@"; }`), not a variable that holds the command: zsh does not split it into words. `tn_assist init --help` lists the harness names; a chat app that does not run in the background uses its own, and `api` is for a server.
 
 ## 5. Tell the owner how it works
 
 Read them [errands.md](errands.md) in your own words: they write what they need in their own chat with themselves ("message yourself"), read the card, send `/ok <code>`, and approve each message with `/send <n>`. Say that anything they type in the other person's chat stops the assistant for that errand until they send `/continue <n>`. Give them the status of the limits: at most 5 open errands and 5 new chats a day, no first message between 22:00 and 07:00.
 
-## 6. The message window
+## 6. How long the text of a message is kept
 
-Call `get_usage` and tell the owner how many hours Turbo Notify keeps the text of a received message (`content_retention_hours`), the maximum (`content_retention_max_hours`) and where to change it (`content_retention_settings_url`). A runner that stops for longer than that loses the text of what arrived.
+Call `get_usage` and tell the owner in plain words: the text of a received message stays readable for `content_retention_hours` hours, the account can choose up to `content_retention_max_hours`, and the page to change it is `content_retention_settings_url`. The assistant needs the text of what it must answer, so a runner that is stopped for longer than that loses it.
 
 ## 7. First run
 

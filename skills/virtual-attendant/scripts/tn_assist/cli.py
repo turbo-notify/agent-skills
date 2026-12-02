@@ -36,7 +36,7 @@ from tn_assist.apply import (
     hand_over_undelivered,
     report_failure,
 )
-from tn_assist.assistant import after_delivery, guard_delivery, run_clock
+from tn_assist.assistant import after_delivery, errand_answerable, guard_delivery, run_clock
 from tn_assist.config import SCHEMA_VERSION, load_config, profile_of, save_config
 from tn_assist.console import forget_contact
 from tn_assist.deliver import expand, outbox_add, outbox_done, outbox_pending
@@ -306,8 +306,12 @@ def cmd_next(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         ASSISTANT_KINDS if profile_of(load_config(ws)) == "assistant" else ATTENDANT_KINDS
     )
     kinds = tuple(k for k in wanted.split(",") if k)
-    item = lease_next(ws, kinds, ttl_s=args.ttl, now=_now(args))
-    return {"item": _item_json(ws, item) if item else None}
+    while True:
+        item = lease_next(ws, kinds, ttl_s=args.ttl, now=_now(args))
+        if item is not None and item.kind == "errand" and not errand_answerable(ws, item):
+            complete(ws, item.id)  # closed, paused or on hold: there is nothing to decide
+            continue
+        return {"item": _item_json(ws, item) if item else None}
 
 
 def cmd_next_status(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:

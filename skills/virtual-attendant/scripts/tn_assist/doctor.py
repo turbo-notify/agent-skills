@@ -5,7 +5,7 @@ the key sees. It sends nothing and prints no key."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
@@ -66,7 +66,14 @@ def check(
         else Check("python", "missing", say("python", version=version), say("python_old"))
     ]
     checks.append(_agent(harness, which, run, say))
-    checks += _platform(ws, key, numbers, say)
+    platform_checks = _platform(ws, key, numbers, say)
+    if harness in SESSION_ONLY:
+        # in a session the agent holds the connection: a missing key is not a reason to stop
+        platform_checks = [
+            replace(c, state="warn") if c.id == "key" and c.state == "missing" else c
+            for c in platform_checks
+        ]
+    checks += platform_checks
     if profile_of(config) == "assistant":
         # No administrators and no business knowledge: the owner is whoever holds the phone, and
         # what the assistant may say lives on each errand's card.
@@ -86,7 +93,10 @@ def check(
         )
         mode = "mode_auto" if config.get("mode") == "auto" else "mode_assist"
         checks.append(Check("mode", "ok", say(mode)))
-    checks.append(_service(platform, service, harness, say))
+    if harness in SESSION_ONLY:
+        checks.append(Check("service", "ok", say("service_session")))
+    else:
+        checks.append(_service(platform, service, harness, say))
     checks.append(_running(ws, service, now, harness, lang, say))
     ready = all(item.state != "missing" for item in checks)
     lines = []

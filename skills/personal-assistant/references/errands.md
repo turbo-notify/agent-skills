@@ -32,7 +32,7 @@ The assistant stops and tells the owner in their chat when the other side asks f
 
 ## Limits that the helper enforces
 
-At most 5 open errands and 5 new chats a day, one open errand per person, no first message or reminder between 22:00 and 07:00 (a message the owner releases at night leaves at 07:00), and no message to anyone but the errand's person. The owner can lower the limits in the workspace's `config.json` (`errand_max_open`, `errand_max_first_contacts`), never raise them.
+At most 5 open errands and 5 new chats a day, one open errand per person, and nothing leaves between 22:00 and 07:00 where the owner's computer is: no first message, no reminder, and a message the owner releases at night, a reply included, waits and leaves at 07:00 on the first cycle after that, and no message to anyone but the errand's person. The owner can lower the limits in the workspace's `config.json` (`errand_max_open`, `errand_max_first_contacts`), never raise them.
 
 ## What the first message says
 

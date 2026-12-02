@@ -394,7 +394,7 @@ def test_money_and_identity_words_count_in_every_form(text: str) -> None:
     assert error.value.reason == "autonomy_too_high"
 
 
-@pytest.mark.parametrize("text", ["marcar a data", "ask about Tuesday", "confirm the address"])
+@pytest.mark.parametrize("text", ["marcar a data", "ask about Tuesday", "confirm the time"])
 def test_plain_words_do_not_keep_an_errand_off_level_two(text: str) -> None:
     assert card(autonomy=2, never=[text]).autonomy is Autonomy.POLICY
 

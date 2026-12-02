@@ -80,7 +80,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _leak(text: str) -> bool:
-    from tn_assist.egress_personal import _has_secret
+    from tn_assist.identity import has_secret as _has_secret
 
     return _has_secret(text)
 
