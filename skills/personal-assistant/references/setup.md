@@ -34,7 +34,7 @@ The cursor step keeps old messages from being read as new. If the variables do n
 
 ## 5. Tell the owner how it works
 
-Read them [errands.md](errands.md) in your own words: they write what they need in their own chat with themselves ("message yourself"), read the card, send `/ok <code>`, and approve each message with `/send <n>`. Say that anything they type in the other person's chat stops the assistant for that errand until they send `/continue <n>`. Give them the status of the limits: at most 5 open errands and 5 new chats a day, no first message between 22:00 and 07:00.
+Read them [errands.md](errands.md) in your own words: they write what they need in their own chat with themselves ("message yourself"), read the card, send `/ok <code>`, and approve each message with `/send <n>`. Tell them to write the other person's number with the country code (a number without it is not accepted). Say that anything they type in the other person's chat stops the assistant for that errand until they send `/continue <n>`. Give them the status of the limits: at most 5 open errands and 5 new chats a day, no first message between 22:00 and 07:00.
 
 ## 6. How long the text of a message is kept
 
