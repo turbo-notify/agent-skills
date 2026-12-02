@@ -809,6 +809,7 @@ def on_undelivered(ws: Workspace, op: dict[str, Any], cause: str) -> list[Action
         store.needs_owner(errand.id, "not delivered")
     except (ErrandRefused, IllegalTransition):
         return []
+    cause = " ".join(cause.split())[:80]  # one short line: it is read beside the helper's own
     return [_say(ws, "message_failed", n=errand.n, name=_name(errand), cause=cause)]
 
 
