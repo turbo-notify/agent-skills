@@ -2,8 +2,8 @@
 
 | Where | What it can do |
 |---|---|
-| Codex, or another agent program that has an unattended mode, on the owner's computer, with the runner | everything: waits for answers, sends at most two reminders, reports the result. Needs the computer on and the agent program signed in |
-| A server or container, harness `api` | the same, with a model reached over HTTP. The owner's turn reads only the Turbo Notify tools, so it does not see a calendar: the owner gives their free times in the request |
+| Codex, or another agent program that has an unattended mode, on the owner's computer, with the runner | waits for answers, sends at most two reminders, reports the result. The owner's turn reads only the Turbo Notify tools, so a calendar is reachable only in a session. Needs the computer on and the agent program signed in |
+| A server or container, harness `api` | the same, with a model reached over HTTP. The owner gives their free times in the request |
 | A chat app that does not run in the background | in session only: follow [tick.md](tick.md) while the app is open. Nothing happens when it is closed |
 | ChatGPT | not this skill. Use `run-whatsapp-errands`: the person approves each message and comes back to read the answer |
 

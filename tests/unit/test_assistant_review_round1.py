@@ -337,3 +337,42 @@ def test_the_morning_is_07_local_even_on_the_night_the_clock_changes(
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_a_second_round_of_reminders_fires_after_the_counterpart_answered(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    errand_id = approved_errand(rig)
+    rig.owner_says("/send 1")
+    rig.at += timedelta(hours=25)
+    rig.cycle(FakeHarness())
+    rig.cycle(FakeHarness(reply_answer("Just checking.")))
+    rig.owner_says("/send 2")
+    rig.counterpart_says("Tuesday works", FakeHarness(reply_answer("Great, 3pm then.")))
+    rig.owner_says("/send 3")
+    assert rig.store.get(errand_id).nudges == 0  # type: ignore[union-attr]
+    rig.at += timedelta(hours=25)
+    rig.cycle(FakeHarness())  # the clock queues the second round's reminder
+    harness = FakeHarness(reply_answer("Any news on Tuesday?"))
+    rig.cycle(harness)
+    assert len(harness.children) == 1 and rig.store.get(errand_id).proposals  # type: ignore[union-attr]
+
+
+def test_the_errand_threads_are_purged_after_the_retention_window(tmp_path: Path) -> None:
+    from tn_assist.memory import purge_expired
+    from tn_assist.store import append_jsonl, read_jsonl
+
+    rig = Rig(tmp_path)
+    path = rig.ws.path("errands", "threads", CLINIC + ".jsonl")
+    old = {
+        "id": "evt_old",
+        "at": "2026-05-01T00:00:00Z",
+        "role": "counterpart",
+        "dir": "in",
+        "type": "text",
+        "preview": "",
+        "text": "old",
+    }
+    append_jsonl(path, old)
+    append_jsonl(path, {**old, "id": "evt_new", "at": "2026-12-01T11:00:00Z", "text": "new"})
+    purge_expired(rig.ws, T0)
+    assert [row["id"] for row in read_jsonl(path) if row.get("kind") != "gone"] == ["evt_new"]
