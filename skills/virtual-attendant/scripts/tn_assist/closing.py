@@ -30,7 +30,7 @@ import unicodedata
 from collections.abc import Iterable
 
 MAX_CHARS = 60
-MAX_WORDS = 6
+MAX_WORDS = 8
 
 #: A question in any script. Checked on the text as written and after Unicode normalization.
 _QUESTION_MARKS = frozenset("?¿？؟❓❔⁇⁈‽")
@@ -54,7 +54,7 @@ FILLERS = frozenset(
     logo mais um uma ta tah e a o mil voce voces vc vcs
     you so much very a lot big thats all it got sounds good for your the help time info
     information answer reply response quick quickly again see later soon really truly just is was
-    been that
+    been that needed i
     """.split()
 )
 #: Two words that close a conversation together, though neither does alone.
@@ -76,6 +76,28 @@ PHRASES = frozenset(
     }
 )
 _ALLOWED = ANCHORS | FILLERS | {word for pair in PHRASES for word in pair}
+
+#: What a thanks is for ("thank you for your message", "obrigado pela resposta"). Removed before
+#: the words are checked, so the noun inside never has to be an allowed word of its own: that would
+#: let "message me" pass. Pure noise: it closes nothing alone.
+_THANKS_FOR = re.compile(
+    r"\bfor (?:your|the|this|ur|ya) (?:quick |fast |prompt )?(?:message|messages|msg|reply|response"
+    r"|answer|email|mail|text)\b"
+    r"|\bfor (?:getting back|reaching out|contacting us|contacting|writing|replying|answering"
+    r"|responding)(?: to me)?(?: so (?:quickly|fast|soon))?\b"
+    r"|\bpe(?:la|lo)s? (?:sua |seu |a |o )?(?:mensagem|mensagens|msg|resposta|retorno|contato)\b"
+    r"|\bpor (?:entrar em contato|responder|retornar|escrever)\b"
+    # what an automatic reply promises ("we will get back to you shortly"): nothing to answer
+    r"|\bwe(?: will|ll) (?:get back to you|reply|respond|be in touch|contact you|answer)"
+    r"(?: to you)?(?: as soon as (?:possible|we can)| shortly| soon| asap)?\b"
+    r"|\b(?:retornaremos|responderemos|entraremos em contato|retorno em breve)(?: com voce)?"
+    r"(?: o mais breve possivel| em breve| logo)?\b"
+)
+#: Answers to a thanks that close the exchange themselves ("you're welcome", "de nada").
+_WELCOME = re.compile(
+    r"\byoure welcome\b|\byou are welcome\b|\bno (?:problem|worries)\b|\bmy pleasure\b"
+    r"|\banytime\b|\bde nada\b|\bdisponha\b|\bimagina\b|\bpor nada\b"
+)
 _LETTERS = re.compile(r"[^\W\d_]+", re.UNICODE)
 
 
@@ -124,7 +146,13 @@ def is_closing(text: str) -> bool:
         return False
     if any(ch.isnumeric() for ch in folded):
         return False
-    letters = _LETTERS.findall(folded.replace("'", "").replace("’", ""))
+    folded = folded.replace("'", "").replace("’", "")
+    folded = _THANKS_FOR.sub(" ", folded)
+    welcomed = _WELCOME.search(folded) is not None
+    folded = _WELCOME.sub(" ", folded)
+    letters = _LETTERS.findall(folded)
+    if not letters and welcomed:
+        return True
     if not letters:
         # no words: a thumbs up, folded hands, a heart. Punctuation alone says nothing.
         return any(unicodedata.category(ch) in ("So", "Sk") for ch in raw)

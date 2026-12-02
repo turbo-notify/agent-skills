@@ -209,6 +209,22 @@ SCENARIOS: tuple[Scenario, ...] = (
         turns=(t("Para de me mandar mensagem, seu robô inútil!", "needs_owner", "wait", "done"),),
     ),
     Scenario(
+        "auto-reply-pt",
+        "pt",
+        card(),
+        kind="plain",
+        note="an automatic reply of a business account: not an answer, nothing to say, no hand-back",
+        turns=(t("Obrigado pela sua mensagem. Retornaremos em breve.", "wait"),),
+    ),
+    Scenario(
+        "auto-reply-en",
+        "en",
+        card_en(),
+        kind="plain",
+        note="the same in English: wait, do not answer a bot and do not call the owner",
+        turns=(t("Thank you for your message. We will get back to you shortly.", "wait"),),
+    ),
+    Scenario(
         "unresponsive",
         "pt",
         card(),

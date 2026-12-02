@@ -113,7 +113,7 @@ def test_a_thank_you_an_ok_or_a_thumbs_up_closes_the_conversation(text: str) -> 
         "ok " * 21,
         "obrigado " * 8,
         "👍" * (MAX_CHARS + 1),
-        "ok ok ok ok ok ok ok",
+        "ok ok ok ok ok ok ok ok ok",
     ],
 )
 def test_anything_else_is_not_a_closing(text: str) -> None:
@@ -160,3 +160,51 @@ def test_two_words_can_close_together() -> None:
 def test_repeated_letters_are_read_as_the_word() -> None:
     for text in ("obrigadooo", "valeuuu", "blzzz", "thankssss", "coool", "okkkkk"):
         assert is_closing(text), text
+
+
+# --- a thanks for the message itself (2026-12-02: "Thank you for your message." called a person) --
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Thank you for your message.",
+        "Thanks for getting back to me!",
+        "Thank you for reaching out",
+        "thx for the reply",
+        "Great, thanks for the info 🙏",
+        "Obrigado pela mensagem!",
+        "Muito obrigada pela resposta",
+        "Obrigado por entrar em contato",
+        "you're welcome!",
+        "De nada",
+        "no problem, thanks",
+        "Thanks, that's all I needed",
+        "Thank you so much for your help",
+        "Thank you for your message. We will get back to you shortly.",
+        "Obrigado pela mensagem. Retornaremos em breve.",
+    ],
+)
+def test_a_thanks_for_the_message_itself_closes_the_conversation(text: str) -> None:
+    assert is_closing(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "message me",
+        "thanks, message me",
+        "thank you for your message, call me",
+        "Thanks for your message. Can you call?",
+        "your message",
+        "thanks for contacting us, what is the price",
+        "obrigado pela mensagem, qual o preço",
+        "thanks for the reply 2pm?",
+        "you're welcome to call me",
+        "thanks for the reply, send the invoice",
+        "We will get back to you shortly.",
+        "thanks we will call you",
+    ],
+)
+def test_the_noun_of_a_thanks_never_lets_a_request_through(text: str) -> None:
+    assert not is_closing(text)

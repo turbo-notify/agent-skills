@@ -6,7 +6,8 @@
 - Personal assistant limits: 5 open errands, 5 first contacts a day, one open errand per person, at most 2 reminders, nothing leaves between 22:00 and 07:00, and money, documents and secrets never go out on their own.
 - New skill `run-whatsapp-errands` for chat apps that cannot wait: it writes one message at a time, with your approval before each one.
 - `summarize-whatsapp` offers a plan for what the summary shows.
-- Virtual attendant: no change in behavior. The doctor and the update notice use neutral words, since the same helper now serves both skills.
+- Virtual attendant: a thanks for the message itself ("Thank you for your message.", "Obrigado pela resposta", "you're welcome") now closes the conversation in silence instead of calling a person and promising a follow-up.
+- Virtual attendant: the doctor and the update notice use neutral words, since the same helper now serves both skills.
 
 ## 1.5.21
 
