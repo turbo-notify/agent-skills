@@ -1,6 +1,6 @@
 ---
 name: send-whatsapp-messages
-description: Send WhatsApp messages through Turbo Notify: text, photos, documents, locations, contact cards or calendar invitations. Use when the person asks to message someone, notify a customer or send the same notice to several people.
+description: Send WhatsApp messages through Turbo Notify: text, photos, documents, locations, contact cards or calendar invitations. Use when the person asks to message someone, notify a customer or send the same notice to several people. Not for asking someone a question or chasing an answer for the person: use run-whatsapp-errands.
 ---
 
 # Send WhatsApp messages
