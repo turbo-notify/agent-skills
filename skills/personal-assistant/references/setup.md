@@ -12,7 +12,7 @@ Run this once per number, in a conversation with the person who owns it. Talk to
 
 - The name to put in the first message ("the assistant of ...").
 - Portuguese (`pt`) or English (`en`) for the texts the assistant writes to the owner.
-- Which number. Show the result of `list_numbers` and let them choose. Keep the number's `id` (`num_...`) and its digits. This must be the owner's own WhatsApp number, and it must not already run the virtual attendant.
+- Which number. Show the result of `list_numbers` and let them choose. Keep the number's `id` (`num_...`) and its digits. This must be the owner's own WhatsApp number, and it must not already run the virtual attendant: one number runs one of the two skills, and the helper only refuses the second inside the same workspace folder.
 
 ## 3. Find the organization id
 
