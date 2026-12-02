@@ -227,8 +227,7 @@ def build_errand_pack(ws: Workspace, item: WorkItem, *, now: datetime) -> Pack:
     if errand is None:
         raise ValueError("no open errand for this counterpart")
     lines = read_lines_at(thread_path(ws, "errand", item.contact))
-    since = errand.approved_at or errand.created_at
-    lines = [ln for ln in lines if ln.at >= since]
+    lines = _since_the_start(lines, errand)
     new = [ln for ln in lines if ln.event_id in item.event_ids and ln.role == "counterpart"]
     history = [
         ln
@@ -278,6 +277,18 @@ def build_errand_pack(ws: Workspace, item: WorkItem, *, now: datetime) -> Pack:
         )
     parts.append(ERRAND_OUTPUT_FORMAT)
     return _finish(parts, item)
+
+
+def _since_the_start(lines: list[Line], errand: Errand) -> list[Line]:
+    """What was said after this errand began. By position, not by time: the clock of this computer
+    and the clock of the platform may differ by seconds or more, and a reply must never vanish
+    from the pack because it looks older than the approval."""
+    start = f"start-{errand.id}"
+    for index in range(len(lines) - 1, -1, -1):
+        if lines[index].event_id == start:
+            return lines[index:]
+    since = errand.approved_at or errand.created_at  # a thread from before the start line existed
+    return [ln for ln in lines if ln.at >= since]
 
 
 def _finish(parts: list[str], item: WorkItem) -> Pack:

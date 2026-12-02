@@ -320,3 +320,17 @@ def test_the_contract_tells_the_model_to_speak_about_the_owner_in_the_third_pers
     rig.owner_says(f"/ok {rig.store.all()[0].code}", harness)
     pack = harness.children[0].stdin
     assert "third person" in pack and "Never say or imply that you are Marina" in pack
+
+
+def test_a_reply_that_looks_older_than_the_approval_is_still_in_the_pack(tmp_path: Path) -> None:
+    """The clocks of the computer and of the platform differ: position decides, not time."""
+    rig = Rig(tmp_path)
+    approved_errand(rig)
+    rig.owner_says("/send 1")
+    rig.at += timedelta(hours=3)  # this computer runs ahead of the platform
+    raw = f.inbound_text(sender=CLINIC, preview="Tuesday works", created_at=_stamp(T0))
+    rig.api.add(raw)
+    rig.api.texts[raw["data"]["id"]] = "Tuesday works"
+    harness = FakeHarness(json.dumps({"action": "wait"}))
+    rig.cycle(harness)
+    assert "Tuesday works" in harness.children[0].stdin
