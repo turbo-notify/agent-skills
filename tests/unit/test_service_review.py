@@ -107,8 +107,8 @@ def test_a_reinstall_waits_for_the_old_one_to_leave(tmp_path: Path) -> None:
 @pytest.mark.parametrize("variable", ["CLAUDE_CONFIG_DIR", "CODEX_HOME"])
 def test_plugins_installed_in_a_moved_folder_are_found(tmp_path: Path, variable: str) -> None:
     moved = tmp_path / "moved"
-    source = copy_of(tmp_path / "source", "1.6.0")
-    newest = copy_of(moved / "plugins" / "cache" / "m" / "turbo-notify" / "1.6.1", "1.6.1")
+    source = copy_of(tmp_path / "source", "1.0.0")
+    newest = copy_of(moved / "plugins" / "cache" / "m" / "turbo-notify" / "9.0.0", "9.0.0")
     found = launcher.newest(source, tmp_path / "home", {variable: str(moved)})
     assert found is not None and found.path == newest
     config = tmp_path / "service.json"
