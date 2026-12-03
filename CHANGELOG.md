@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4
+
+- The administrator console no longer says it will do something it cannot. Ask it to remember something and it shows the exact line, the file and who may see it; `/gravar <n>` (`/save <n>`) saves it as a dated line, which counts as a correction. Customer and team numbers and credentials are never saved this way.
+- New, off by default: `tn_assist live-pages add https://your.docs.site` lets the administrator and attendant console read pages of that public site when your knowledge does not answer. Read only, that host only, nothing of yours in the request; customer turns never read them.
+- The console now also sees up to three knowledge files that match the question (internal ones for administrators). Before, it saw only the index and the three core files, so most of what you taught did not reach it.
+
 ## 1.6.3
 
 - Administrator, own-chat and personal-assistant conversations now keep what the assistant said, not only what you wrote. Before, a follow-up question was answered as if the first answer had never been given (for example, answering "What are the plans?" by repeating the answer to "Do you know the product?"). Only words the model wrote are kept, once they have left; command answers and notices stay out. Conversations written before this update cannot be rebuilt.

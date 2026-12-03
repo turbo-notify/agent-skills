@@ -186,7 +186,7 @@ def _protects(fact: Fact) -> bool:
     return fact.source == "platform" and _fold(fact.value).strip() not in COMMON_WORDS
 
 
-def _other_contacts(ws: Workspace, contact: ContactKey) -> tuple[set[str], set[str]]:
+def _other_contacts(ws: Workspace, contact: ContactKey | None) -> tuple[set[str], set[str]]:
     numbers: set[str] = set(admin_numbers(ws))
     names: set[str] = set()
     contacts = ws.root / "contacts"
@@ -339,6 +339,63 @@ def check_egress(ws: Workspace, text: str, *, contact: ContactKey) -> EgressVerd
     if _WINDOW_LINK.search(text):
         reasons.add("window_link")
 
+    if _CREDENTIAL.search(text):
+        reasons.add("credential")
+    return EgressVerdict(not reasons, tuple(sorted(reasons)))
+
+
+def _taken_from_a_customer(ws: Workspace, text: str) -> bool:
+    """An e-mail or a long identifier a customer wrote, which the business does not already
+    publish. In public knowledge it would become something the assistant may tell anyone."""
+    mails = {m.lower() for m in _EMAIL.findall(text)}
+    runs = {d for d in _digit_runs(_mask_dates_and_money(text)) if len(d) >= 8}
+    if not mails and not runs:
+        return False
+    published = _normalize(_knowledge_texts(ws)[0])
+    mails -= {m.lower() for m in _EMAIL.findall(published)}
+    runs -= set(_digit_runs(published))
+    contacts = ws.root / "contacts"
+    if not contacts.is_dir():
+        return False
+    for directory in contacts.iterdir():
+        try:
+            key = ContactKey.parse(directory.name)
+        except InvalidContactKey:
+            continue
+        facts = " ".join(f.value for f in Card.load(ws, key).facts())
+        theirs = _normalize(f"{_own_text(ws, key)} {facts}")
+        if mails & {m.lower() for m in _EMAIL.findall(theirs)} or runs & set(_digit_runs(theirs)):
+            return True
+    return False
+
+
+def check_knowledge(ws: Workspace, text: str, *, public: bool) -> EgressVerdict:
+    """What may enter the knowledge base from a proposal of the console model.
+
+    A number in public knowledge becomes one the assistant may tell customers, so no number of a
+    customer or of the team is accepted, in any file; a customer's name is refused in public ones.
+    """
+    reasons: set[str] = set()
+    text = _normalize(text)
+    numbers, names = _other_contacts(ws, None)
+    for digits in _digit_runs(text):
+        canonical = _canonical(digits)
+        if any(_same_person(canonical, n) for n in numbers):
+            reasons.add("other_contact")
+    only_digits = re.sub(r"[^0-9]", "", text)
+    for number in numbers:
+        if len(number) < 10:
+            continue
+        national = number[2:] if number.startswith("55") and len(number) >= 12 else number
+        forms = {number, national, national[:2] + national[-8:]}
+        if any(form in only_digits for form in forms if len(form) >= 10):
+            reasons.add("other_contact")
+    if public:
+        folded = _fold(text)
+        if any(re.search(r"\b" + re.escape(_fold(name)) + r"\b", folded) for name in names):
+            reasons.add("other_contact")
+        if _taken_from_a_customer(ws, text):
+            reasons.add("personal_data")
     if _CREDENTIAL.search(text):
         reasons.add("credential")
     return EgressVerdict(not reasons, tuple(sorted(reasons)))

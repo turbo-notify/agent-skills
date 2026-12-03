@@ -23,7 +23,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from tn_assist import __version__
 from tn_assist.apply import (
@@ -35,6 +35,7 @@ from tn_assist.apply import (
     Silent,
     due_reminders,
     hand_over_undelivered,
+    parse_decision,
     report_failure,
 )
 from tn_assist.assistant import (
@@ -52,6 +53,7 @@ from tn_assist.events import Event, parse_events
 from tn_assist.i18n import Lang, t
 from tn_assist.ingest import PAGE_LIMIT, CollectResult, collect_since, ingest
 from tn_assist.langguess import guess_language
+from tn_assist.live import LiveView, open_view, read_pages
 from tn_assist.memory import purge_expired, read_lines_at, set_text_at
 from tn_assist.pack import build_pack
 from tn_assist.paths import ContactKey, Workspace
@@ -468,10 +470,15 @@ def _role(item: WorkItem) -> Role:
 
 
 def _decide(
-    cfg: RunnerConfig, item: WorkItem, spawn: Spawn, now: datetime, report: CycleReport
+    cfg: RunnerConfig,
+    item: WorkItem,
+    spawn: Spawn,
+    now: datetime,
+    report: CycleReport,
+    live: LiveView | None = None,
 ) -> str:
     ws = cfg.workspace
-    pack = build_pack(ws, item, now=now)
+    pack = build_pack(ws, item, now=now, live=live, unattended=True)
     with tempfile.TemporaryDirectory(prefix="tn-assist-") as scratch:
         child = build_child(
             cfg.harness,
@@ -487,6 +494,30 @@ def _decide(
         return spawn(child)
 
 
+def _decide_console(
+    cfg: RunnerConfig,
+    item: WorkItem,
+    spawn: Spawn,
+    now: datetime,
+    report: CycleReport,
+    heartbeat: Callable[[], object],
+) -> str:
+    """A console turn, with one more round when the model asks to read allowed pages."""
+    ws = cfg.workspace
+    view = open_view(ws, now) if item.kind in ("admin", "attendant") else None
+    raw = _decide(cfg, item, spawn, now, report, view)
+    if view is None:
+        return raw
+    role: Literal["admin", "attendant"] = "admin" if item.kind == "admin" else "attendant"
+    first = parse_decision(role, raw)
+    if first.reply is not None or not first.read_pages:
+        return raw
+    read = read_pages(ws, view, first.read_pages, now)
+    _log(ws, "pages_read", asked=len(first.read_pages), read=sum(1 for p in read.pages if p.text))
+    heartbeat()
+    return _decide(cfg, item, spawn, now, report, read)
+
+
 def _answerable(ws: Workspace, item: WorkItem) -> bool:
     assert item.contact is not None
     state = load_state(ws, ContactKey.parse(item.contact)).state
@@ -494,7 +525,13 @@ def _answerable(ws: Workspace, item: WorkItem) -> bool:
 
 
 def _process(
-    cfg: RunnerConfig, api: Api, item: WorkItem, spawn: Spawn, now: datetime, report: CycleReport
+    cfg: RunnerConfig,
+    api: Api,
+    item: WorkItem,
+    spawn: Spawn,
+    now: datetime,
+    report: CycleReport,
+    heartbeat: Callable[[], object] = lambda: None,
 ) -> None:
     ws = cfg.workspace
     if item.kind == "contact" and not _answerable(ws, item):
@@ -518,7 +555,7 @@ def _process(
             # failing model step later cannot lose them
             outbox_add(ws, expand(ws, outcome.actions, seed=item.id), now=now)
         if outcome.needs_model:
-            raw = _decide(cfg, item, spawn, now, report)
+            raw = _decide_console(cfg, item, spawn, now, report, heartbeat)
             actions += apply_decision_text(ws, item, raw, now)
     else:
         raw = _decide(cfg, item, spawn, now, report)
@@ -662,7 +699,7 @@ def run_cycle(
                 report.failed += 1
                 continue
             try:
-                _process(cfg, api, item, spawn, now, report)
+                _process(cfg, api, item, spawn, now, report, lock.heartbeat)
                 report.processed += 1
             except InvalidDecision as error:
                 report.failed += 1

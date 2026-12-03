@@ -113,6 +113,7 @@ def test_authorization_matches_the_spec_table() -> None:
         "public",
         "internal",
         "kb",
+        "save",
         "sources",
         "pause",
         "forget",

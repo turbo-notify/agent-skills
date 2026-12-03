@@ -47,6 +47,7 @@ from tn_assist.i18n import t
 from tn_assist.memory import AUTO_RESUME_MIN_MINUTES, Card, Fact, Policy, append_line, read_lines
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.queue import drop_outbox_for, pending_count
+from tn_assist.remember import save_note
 from tn_assist.room import room_lines
 from tn_assist.sanitize import clean_fact_value
 from tn_assist.sources import (
@@ -86,6 +87,7 @@ _DISPLAY = {
     "admin_remove": ("admin remover", "admin remove"),
     "teach": ("ensinar", "teach"),
     "kb": ("conhecimento", "kb"),
+    "save": ("gravar", "save"),
     "sources": ("fontes", "sources"),
     "pause": ("pausar", "pause"),
     "forget": ("esquecer", "forget"),
@@ -1064,6 +1066,7 @@ def run_command(
         "admin_remove": lambda: _admin_remove(ws, cmd, actor, message_id, now),
         "teach": lambda: _teach(ws, cmd, actor, now),
         "kb": lambda: _kb(ws, cmd, confirmed),
+        "save": lambda: CommandResult(save_note(ws, cmd.args, now, lang)),
         "sources": lambda: _sources(ws, cmd, actor, now, confirmed),
         "pause": lambda: _pause(ws, cmd, now),
         "forget": lambda: _forget(ws, cmd, actor, now),

@@ -66,6 +66,55 @@ CONSOLE_STRINGS: dict[str, dict[str, str]] = {
         "pt": "/conhecimento [tema]: o que o assistente sabe (/conhecimento remover <tema> apaga)",
         "en": "/kb [topic]: what the assistant knows (/kb remove <topic> deletes)",
     },
+    "help_save": {
+        "pt": "/gravar <n> [publico|interno]: grava no conhecimento o que o assistente propôs (/gravar mostra o que espera)",
+        "en": "/save <n> [public|internal]: saves to the knowledge what the assistant proposed (/save shows what waits)",
+    },
+    "audience_public": {
+        "pt": "o assistente pode contar a clientes",
+        "en": "the assistant may tell customers",
+    },
+    "audience_internal": {
+        "pt": "só para a equipe, o assistente não conta a clientes",
+        "en": "for the team only, the assistant does not tell customers",
+    },
+    "keep_proposal": {
+        "pt": 'Ainda não gravei. Proposta #{n} para o conhecimento:\n"{text}"\nArquivo: {file} ({audience}).\nPara gravar: /gravar {n}. Para mudar quem vê: /gravar {n} {other}.',
+        "en": 'Not saved yet. Proposal #{n} for the knowledge:\n"{text}"\nFile: {file} ({audience}).\nTo save it: /save {n}. To change who sees it: /save {n} {other}.',
+    },
+    "keep_refused": {
+        "pt": "Não vou gravar isso no conhecimento, porque contém {why}.",
+        "en": "I will not save that to the knowledge, because it holds {why}.",
+    },
+    "keep_admin_only": {
+        "pt": "Não gravei nada: só um administrador pode mudar o conhecimento. Peça a um administrador para me contar isso.",
+        "en": "I saved nothing: only an administrator can change the knowledge. Ask an administrator to tell me this.",
+    },
+    "keep_saved": {
+        "pt": "Gravado em {file} ({audience}):\n{line}",
+        "en": "Saved in {file} ({audience}):\n{line}",
+    },
+    "keep_already": {
+        "pt": "Isso já está gravado em {file}.",
+        "en": "That is already saved in {file}.",
+    },
+    "keep_unknown": {
+        "pt": "Não há proposta {n} esperando. Ela pode ter vencido (7 dias): peça de novo.",
+        "en": "There is no proposal {n} waiting. It may have expired (7 days): ask again.",
+    },
+    "keep_none": {
+        "pt": "Nenhuma proposta esperando para gravar.",
+        "en": "No proposal is waiting to be saved.",
+    },
+    "keep_list_item": {"pt": "#{n} em {file}: {text}", "en": "#{n} in {file}: {text}"},
+    "keep_usage": {
+        "pt": "Use /gravar <número>, ou /gravar <número> publico|interno.",
+        "en": "Use /save <number>, or /save <number> public|internal.",
+    },
+    "console_pages_unread": {
+        "pt": "Não consegui consultar as páginas agora. Nada foi alterado. Tente de novo em instantes.",
+        "en": "I could not read the pages just now. Nothing was changed. Try again in a moment.",
+    },
     "help_sources": {
         "pt": "/fontes [nome classe]: outros sistemas que o assistente pode consultar",
         "en": "/sources [name class]: other systems the assistant may consult",

@@ -34,6 +34,7 @@ from tn_assist.memory import (
 from tn_assist.paths import ContactKey, Workspace
 from tn_assist.proposals import keep_drafts
 from tn_assist.queue import WorkItem, complete, enqueue, mark_handled
+from tn_assist.remember import keep_notes
 from tn_assist.threads import thread_path
 
 MESSAGE_LIMIT = 4000
@@ -108,6 +109,14 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
                     hint = t("suggest_command", _lang(ws), command=cmd.raw)
                     reply = f"{reply}\n{hint}" if reply else hint
         drafts = keep_drafts(ws, decision.drafts, item.id, now, _lang(ws))
+        # what was asked to be remembered: only a proposal, shown in the helper's own words
+        if decision.remember:
+            if console_role == "admin":
+                drafts += keep_notes(ws, decision.remember, item.id, now, _lang(ws))
+            else:
+                drafts.append(t("keep_admin_only", _lang(ws)))
+        if not reply and not drafts and not actions and decision.read_pages:
+            reply = t("console_pages_unread", _lang(ws))
         for index, text in enumerate(_joined([reply, *drafts] if reply else drafts)):
             # the first message opens with the model's own words: the conversation keeps those,
             # not the draft notices or the command hint that code prints after (or instead of) them
