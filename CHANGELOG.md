@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+
+- For Turbo Notify's own number only (`own-platform`): a question about how long message text is kept now gets its own fixed answer, instead of the line about prices. It still writes no number: the times are in the plan comparison it links to.
+
 ## 1.7.0
 
 The virtual attendant resolves more and no longer goes quiet.
