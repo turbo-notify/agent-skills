@@ -117,16 +117,34 @@ def test_a_profile_names_no_server_but_turbo_notify(
     assert not any(is_probably_write(tool) for tool in allowed)
 
 
+#: Anything that opens a connection by itself.
+_CONNECTS = ("urlopen", "build_opener", "HTTPSConnection", "HTTPConnection", "create_connection")
+
+
 def test_the_helper_sends_only_through_the_turbo_notify_api() -> None:
-    """Every outbound call is a request to the one API base the runner is given."""
+    """Every outbound call is a request to the one API base the runner is given. The one other
+    module that connects somewhere the business chooses is ``live.py`` (below)."""
     for path in HELPER:
         code = _code(path)
-        assert "smtplib" not in code and "socket.create_connection" not in code, path.name
+        assert "smtplib" not in code, path.name
+        if path.name != "live.py":
+            assert "socket.create_connection" not in code, path.name
         assert "mcp__" not in code.replace("mcp__{MCP_NAME}__", ""), path.name
-    network = [p.name for p in HELPER if "urlopen" in _code(p)]
-    # The API, the version file, and the model child (below): a separate process that never sees
-    # the workspace, like the agent programs the other harnesses start.
-    assert sorted(network) == ["llm_child.py", "runner.py", "version.py"]
+    network = [p.name for p in HELPER if any(word in _code(p) for word in _CONNECTS)]
+    # The API, the version file, the model child (below: a separate process that never sees the
+    # workspace, like the agent programs the other harnesses start) and the allowed public pages.
+    assert sorted(network) == ["live.py", "llm_child.py", "runner.py", "version.py"]
+
+
+def test_the_live_page_reader_only_reads_public_addresses_a_terminal_allowed() -> None:
+    """Spec 2026-12-03: GET only, no body, no key, the address checked before connecting, and no
+    chat message can add a site."""
+    code = _code(next(p for p in HELPER if p.name == "live.py"))
+    for word in ("data=", "method=", "POST", "Authorization", "api_key", "subprocess"):
+        assert word not in code, word
+    assert code.count("socket.create_connection") == 1 and "public_addresses(self.host" in code
+    writers = [p.name for p in HELPER if "CONFIG_KEY" in _code(p)]
+    assert sorted(writers) == ["cli.py", "live.py"]
 
 
 def test_the_model_child_of_the_api_harness_touches_no_workspace_and_runs_nothing() -> None:

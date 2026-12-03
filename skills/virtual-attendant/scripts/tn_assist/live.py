@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import hashlib
 import html
+import http.client
 import ipaddress
 import re
+import socket
+import ssl
 import threading
 import time
 import urllib.request
@@ -129,6 +132,47 @@ class _SameHostOnly(urllib.request.HTTPRedirectHandler):
     http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302
 
 
+def public_addresses(host: str, port: int) -> list[str]:
+    """What ``host`` resolves to, when every one of them is an address of the public internet.
+
+    A name can be pointed at this computer or its network after it was allowed, so the check is on
+    the address and the connection goes to the address that was checked.
+    """
+    found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    addresses = list(dict.fromkeys(str(entry[4][0]) for entry in found))
+    for address in addresses:
+        ip = ipaddress.ip_address(address.split("%")[0])
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if not ip.is_global or ip.is_multicast:
+            raise Unreadable("not a public address")
+    if not addresses:
+        raise Unreadable("no address")
+    return addresses
+
+
+class _PublicConnection(http.client.HTTPSConnection):
+    def connect(self) -> None:
+        if getattr(self, "_tunnel_host", None):  # a proxy of this computer resolves the name
+            super().connect()
+            return
+        failure: OSError | None = None
+        for address in public_addresses(self.host, self.port):
+            try:
+                plain = socket.create_connection((address, self.port), self.timeout)
+            except OSError as error:
+                failure = error
+                continue
+            context = ssl.create_default_context()  # the certificate must be of the name
+            self.sock = context.wrap_socket(plain, server_hostname=self.host)
+            return
+        raise failure or OSError("no address")
+
+
+class _PublicOnly(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(_PublicConnection, req)
+
+
 def http_get(url: str) -> bytes:
     """One GET over https, bounded in size and, as a whole, in time.
 
@@ -162,7 +206,7 @@ def http_get(url: str) -> bytes:
 
 def _fetch(url: str) -> bytes:
     """The request itself, with no cookie and no header of the workspace."""
-    opener = urllib.request.build_opener(_SameHostOnly())
+    opener = urllib.request.build_opener(_SameHostOnly(), _PublicOnly())
     request = urllib.request.Request(url, headers={"User-Agent": "tn-assist", "Accept": "text/*"})
     with opener.open(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310 - https only
         if response.status != 200:
