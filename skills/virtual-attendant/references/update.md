@@ -10,8 +10,19 @@ The skill checks its own version on every cycle (`tn_assist version-check --anno
 | Claude Desktop or Cowork | The marketplace syncs from the repository; Claude's documentation describes no manual update button, so if the new version does not show up, remove the `turbo-notify` marketplace on the Plugins page and add it again. A plugin uploaded by hand as a file does not update; install it from the marketplace instead. |
 | Codex | `codex plugin marketplace upgrade`, then `codex plugin add turbo-notify@turbo-notify`. |
 | Antigravity | `agy plugin install https://github.com/turbo-notify/agent-skills` again, over the installed one. |
+| Any of the above, from 1.6.3 | `python3 <folder of the skill>/scripts/tn_assist update`. The notice carries the exact command when this helper can do the update for the copy that is running. |
 
-Install from the repository without a tag: the default branch only receives releases, so every install follows the latest stable version. Anyone who wants to stay on 1.x can pin the moving tag `v1` (for example `turbo-notify/agent-skills#v1`).
+### `tn_assist update`
+
+One command, whatever the client, and it never depends on which agent program runs it. What it does follows from where the running copy lives:
+
+- **A git folder** (the install from a clone): fetches the release tags of the folder's `origin` and moves the folder to the newest release of the same major version (a folder on a branch fast-forwards the branch instead). `--track v1.6.3` follows that release. If tracked files were changed by hand it stops and names them; `--discard-local-changes` throws those changes away. Nothing is thrown away or moved until every check has passed, and a folder on a commit of its own, or ahead of the newest release, is left alone unless you name a release with `--track` and add `--discard-local-changes`.
+- **A plugin installed by an agent program's command line** (the copy lives in that program's plugin folder): runs that program's own documented update commands, the ones in the table above, and reports the version that is installed afterwards. A program that loads plugins when it starts needs a restart, and the answer says so.
+- **Anything else** (a client with no plugin command line, or a copy made by hand): changes nothing and prints the step of each client.
+
+It needs no workspace, runs nothing from the new copy and is never run by the skill itself: a person types it, so a new version never reaches a running attendant unasked. Its answer says `from`, `to` and whether anything moved. A running service moves into the new copy by itself at the end of its cycle.
+
+Versions before 1.6.3 do not have this command. For a clone on one of them, the first move is by hand: `git -C <folder> fetch --tags --force` and `git -C <folder> checkout v1` (if you changed files there, `git -C <folder> checkout -- .` first). For a plugin, use the command of the table. From 1.6.3 on, the notice carries the command.
 
 ## A running service
 

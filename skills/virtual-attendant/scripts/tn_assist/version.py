@@ -81,6 +81,7 @@ def check(
     *,
     harness: Harness | None = None,
     lang: Lang = "pt",
+    update_command: str | None = None,
 ) -> UpdateNotice | None:
     cache_path = ws.path("update-check.json")
     cache = read_json(cache_path, {})
@@ -112,7 +113,11 @@ def check(
     return UpdateNotice(
         installed=installed,
         latest=latest["version"],
-        command=update_hint(harness, lang),
+        command=(
+            t("update_hint_helper", lang, command=update_command)
+            if update_command
+            else update_hint(harness, lang)
+        ),
         notes_url=latest.get("notes_url"),
         min_workspace_schema=int(latest.get("min_workspace_schema", 1)),
     )

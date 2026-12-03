@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
-from tn_assist.paths import ContactKey, Workspace
+from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.sanitize import clean_fact_value
 from tn_assist.store import (
     append_jsonl_once,
@@ -25,6 +25,7 @@ from tn_assist.store import (
     read_jsonl,
     write_json_atomic,
 )
+from tn_assist.threads import thread_path
 from tn_assist.timeutil import utc_iso
 from tn_assist.tokens import estimate_tokens
 
@@ -154,6 +155,42 @@ def withdraw_line(ws: Workspace, key: ContactKey, event_id: str) -> None:
     append_jsonl_once(
         _transcript(ws, key),
         {"id": f"undelivered-{event_id}", "kind": "undelivered", "for": event_id},
+    )
+
+
+def record_said(ws: Workspace, op: dict[str, Any], now: datetime) -> None:
+    """The helper's own words in a console chat, kept once they have really left.
+
+    A chat with an administrator, with the number's own chat or with the owner is a conversation:
+    the next turn must see what was answered, or it repeats itself and loses the thread. Written
+    after delivery (what is said now, not what was queued), once per delivery key, so a crash
+    between the send and this note is safe. An entry that names no thread is a notice that code
+    prints.
+    """
+    kind, key = op.get("thread"), op.get("idempotency_key")
+    words = op.get("kept") if isinstance(op.get("kept"), str) else op.get("text")
+    contact = op.get("thread_contact")
+    if kind not in ("admin", "attendant", "owner") or not isinstance(key, str):
+        return
+    if not isinstance(words, str) or not words.strip():
+        return
+    if kind == "admin" and not isinstance(contact, str):
+        return  # an old or damaged entry: there is no thread to put it in
+    try:
+        path = thread_path(ws, kind, contact if kind == "admin" else None)
+    except InvalidContactKey:
+        return
+    append_jsonl_once(
+        path,
+        {
+            "id": f"sent-{key}",
+            "at": utc_iso(now),
+            "role": "assistant",
+            "dir": "out",
+            "type": "text",
+            "preview": "",
+            "text": words,
+        },
     )
 
 

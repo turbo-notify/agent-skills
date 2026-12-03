@@ -95,6 +95,7 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
         actor = item.contact or "self"
         to = actor if item.kind == "admin" else "self"
         reply = decision.reply
+        said = decision.reply  # the model's own words; a hint printed by code is not part of them
         if decision.command:
             # The model read text written by customers. It may only run what changes nothing;
             # anything else goes back to the person as a command they must send themselves.
@@ -107,7 +108,13 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
                     hint = t("suggest_command", _lang(ws), command=cmd.raw)
                     reply = f"{reply}\n{hint}" if reply else hint
         drafts = keep_drafts(ws, decision.drafts, item.id, now, _lang(ws))
-        actions += [Say(to, text) for text in _joined([reply, *drafts] if reply else drafts)]
+        for index, text in enumerate(_joined([reply, *drafts] if reply else drafts)):
+            # the first message opens with the model's own words: the conversation keeps those,
+            # not the draft notices or the command hint that code prints after (or instead of) them
+            if said and index == 0:
+                actions.append(Say(to, text, thread=item.kind, kept=said))
+            else:
+                actions.append(Say(to, text))
     complete(ws, item.id)
     return actions
 

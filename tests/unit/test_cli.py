@@ -414,7 +414,12 @@ def test_kb_write_refuses_paths_outside_the_knowledge_folder(tmp_path: Path) -> 
         assert code == 1 and out["ok"] is False, bad
 
 
-def test_status_and_version_check_and_migrate(tmp_path: Path) -> None:
+def test_status_and_version_check_and_migrate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tn_assist import update as selfupdate
+
+    monkeypatch.setattr(selfupdate, "PACKAGE", tmp_path / "an-agent-programs-copy")  # no git folder
     init(tmp_path)
     code, status = run(tmp_path, "status", "--now", NOW)
     assert code == 0 and status["mode"] == "assist" and status["pending"] == 0

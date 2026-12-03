@@ -68,6 +68,7 @@ from tn_assist.state import ContactState, load_state
 from tn_assist.store import WorkspaceLock, append_jsonl, read_json, read_jsonl, write_json_atomic
 from tn_assist.threads import thread_path
 from tn_assist.timeutil import parse_iso, utc_iso
+from tn_assist.update import update_command
 from tn_assist.version import check as version_check
 from tn_assist.version import fetch_latest
 from tn_assist.workflow import apply_decision_text, run_console_item
@@ -691,7 +692,13 @@ def run_cycle(
                 outbox_add(ws, expand(ws, reminders, seed=f"reminder-{utc_iso(now)[:13]}"), now=now)
         config = load_config(ws)
         notice = version_check(
-            ws, __version__, fetch_version, now, harness=config.get("harness"), lang=lang
+            ws,
+            __version__,
+            fetch_version,
+            now,
+            harness=config.get("harness"),
+            lang=lang,
+            update_command=update_command(),
         )
         if notice is not None:
             announced = read_json(ws.path("update-announced.json"), {})
