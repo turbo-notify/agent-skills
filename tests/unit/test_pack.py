@@ -109,6 +109,22 @@ def test_the_contract_rules_out_totals_calendar_reasoning_and_conclusions_from_a
         assert needle in rules, needle
 
 
+def test_the_contract_asks_like_an_attendant_and_never_into_a_dead_end(tmp_path: Path) -> None:
+    ws = setup(tmp_path)
+    pack = build_pack(ws, item_for(ws, f.ANA, f.inbound_text(preview="oi")), now=NOW)
+    rules = pack.text.split("## ")[0]
+    for needle in (
+        "ask instead of assuming, one question at a time",
+        "offer them in the question",
+        "no real next step, do not tack a question on",
+        "Never ask again, in other words, a question you already asked and they passed over",
+        "Never ask for a photo, audio or file: you cannot see them",
+        "an order number, code or document only when the knowledge speaks of one",
+        "ask the detail that rule turns on",
+    ):
+        assert needle in rules, needle
+
+
 #: The seven reasons D6 of the design gives for handing a customer to a person, each with the words
 #: that carry it in the contract the model reads and in the references an agent reads.
 D6_IN_THE_PACK = {

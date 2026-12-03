@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.2
+
+The virtual attendant asks better.
+
+- When a message can be read in more than one way, or a detail is missing, it asks instead of assuming, one question at a time, and offers the choices your knowledge shows.
+- It no longer asks for a photo, audio or file, which it cannot see, nor for an order number or document your knowledge never speaks of.
+- In a complaint it asks what your written rule depends on, such as when the product arrived.
+- It does not repeat a question the customer passed over, and does not add a question to an answer that is already complete.
+
 ## 1.7.1
 
 - For Turbo Notify's own number only (`own-platform`): a question about how long message text is kept now gets its own fixed answer, instead of the line about prices. It still writes no number: the times are in the plan comparison it links to.
