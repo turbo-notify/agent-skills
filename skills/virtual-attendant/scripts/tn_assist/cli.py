@@ -65,6 +65,7 @@ from tn_assist.memory import (
 )
 from tn_assist.pack import build_pack
 from tn_assist.paths import ContactKey, InvalidContactKey, InvalidWorkspaceId, Workspace
+from tn_assist.pending import arm
 from tn_assist.queue import (
     WorkItem,
     complete,
@@ -173,6 +174,7 @@ def _deliveries(
             # the attendant's session has no word back from the agent, so a console reply is kept
             # when it is handed over, as the customer transcript is; a repeat writes it once
             record_said(ws, op, stamp)
+            arm(ws, op, stamp)
         kept.append(op)
     return kept
 

@@ -88,7 +88,7 @@ def test_facts_and_language_are_stored(tmp_path: Path) -> None:
     assert load_state(ws, ANA).language == "pt"
 
 
-def test_escalation_sends_one_handoff_message_and_stops_replies(tmp_path: Path) -> None:  # AC25
+def test_escalation_sends_one_handoff_message_and_keeps_serving(tmp_path: Path) -> None:  # AC25
     ws = make_workspace(tmp_path)
     item, _ = arrive(ws, "quero desconto de 40%")
     esc = {"reason": "pede desconto", "summary": "quer 40% no anual", "urgency": "normal"}
@@ -98,12 +98,11 @@ def test_escalation_sends_one_handoff_message_and_stops_replies(tmp_path: Path) 
     assert kinds(actions) == ["Reply", "NotifyAdmins", "NotifySelfChat"]
     assert load_state(ws, ANA).state is ContactState.HANDOFF
     item2, _ = arrive(ws, "alô?", at=T0 + timedelta(minutes=1))
-    assert (
-        apply_contact_decision(
-            ws, item2, decide(reply="oi"), T0 + timedelta(minutes=1), mode="auto"
-        )
-        == []
+    later = apply_contact_decision(
+        ws, item2, decide(reply="Já avisei a equipe."), T0 + timedelta(minutes=1), mode="auto"
     )
+    assert isinstance(later[0], Reply) and later[0].text == "Já avisei a equipe."
+    assert load_state(ws, ANA).state is ContactState.HANDOFF
 
 
 def test_escalation_uses_a_default_handoff_message_when_the_model_gave_none(tmp_path: Path) -> None:
@@ -205,12 +204,12 @@ def test_opt_out_drops_a_reply_that_was_queued_but_not_delivered(
 def test_per_contact_hourly_cap_pauses_the_contact(tmp_path: Path) -> None:
     ws = make_workspace(tmp_path)
     produced = []
-    for i in range(8):
+    for i in range(22):
         at = T0 + timedelta(minutes=i)
         item, _ = arrive(ws, f"pergunta {i}", at=at)
         produced.append(apply_contact_decision(ws, item, decide(reply=f"r{i}"), at, mode="auto"))
     sent = [a for acts in produced for a in acts if isinstance(a, Reply)]
-    assert len(sent) == 6  # reply_cap_per_hour
+    assert len(sent) == 20  # reply_cap_per_hour
     assert load_state(ws, ANA).state is ContactState.PAUSED
     assert any(isinstance(a, NotifyAdmins) for acts in produced for a in acts)
 

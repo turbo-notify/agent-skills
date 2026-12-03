@@ -201,8 +201,7 @@ def test_a_malformed_proposal_is_refused(remember: str) -> None:
 def test_a_customer_answer_may_not_carry_the_console_fields() -> None:
     with pytest.raises(InvalidDecision):
         parse_decision("contact", '{"reply": "ok", "remember": []}')
-    with pytest.raises(InvalidDecision):
-        parse_decision("contact", '{"reply": "ok", "read_pages": []}')
+    assert parse_decision("contact", '{"reply": null, "read_pages": ["/a"]}').read_pages == ("/a",)
 
 
 def test_a_topic_cannot_become_the_index(tmp_path: Path) -> None:

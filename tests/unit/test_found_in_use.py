@@ -81,7 +81,7 @@ def test_the_notice_names_a_message_without_text(tmp_path: Path, kind: str, said
 
 
 def test_the_customer_prompt_says_a_hand_off_asks_nothing() -> None:
-    rule = "A hand-off reply asks the customer nothing"
+    rule = "You keep answering this conversation until the person writes"
     assert rule in Path(pack.__file__).read_text(encoding="utf-8")
     reference = Path(pack.__file__).parents[2] / "references" / "contact-turn.md"
     assert rule in reference.read_text(encoding="utf-8")

@@ -5,8 +5,8 @@
   "compaction_trigger_tokens": 3000,
   "raw_retention_days": 90,
   "episodes_in_pack": 2,
-  "reply_cap_per_hour": 6,
-  "reply_cap_per_day": 30,
+  "reply_cap_per_hour": 20,
+  "reply_cap_per_day": 60,
   "handoff_reminder_hours": 4,
   "auto_resume_after_minutes": null
 }

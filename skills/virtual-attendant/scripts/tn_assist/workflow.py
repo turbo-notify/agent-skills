@@ -23,7 +23,7 @@ from tn_assist.assistant import apply_errand_decision, apply_owner_decision, run
 from tn_assist.assistant_pack import parse_errand_decision, parse_owner_decision
 from tn_assist.commands import authorize, is_read_only, parse_command
 from tn_assist.config import load_config
-from tn_assist.console import capture_text, run_command
+from tn_assist.console import capture_text, run_command, single_target
 from tn_assist.i18n import Lang, t
 from tn_assist.memory import (
     Policy,
@@ -32,10 +32,15 @@ from tn_assist.memory import (
     read_lines_at,
 )
 from tn_assist.paths import ContactKey, Workspace
-from tn_assist.proposals import keep_drafts
+from tn_assist.pending import accepted, forget, model_may_propose, propose
+from tn_assist.proposals import (
+    keep_drafts,
+    proposed_draft,
+)
 from tn_assist.queue import WorkItem, complete, enqueue, mark_handled
-from tn_assist.remember import keep_notes
+from tn_assist.remember import keep_notes, proposed_note
 from tn_assist.threads import thread_path
+from tn_assist.waiting import display_name
 
 MESSAGE_LIMIT = 4000
 
@@ -72,7 +77,9 @@ def _joined(parts: list[str]) -> list[str]:
     return messages
 
 
-def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) -> list[Action]:
+def apply_decision_text(
+    ws: Workspace, item: WorkItem, raw: str, now: datetime, published: str = ""
+) -> list[Action]:
     """A model's answer for ``item`` as actions; completes the item. Raises ``InvalidDecision``."""
     if item.kind == "compaction":
         apply_compaction(ws, item, parse_compaction(raw), now)
@@ -87,7 +94,9 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
     actions: list[Action] = []
     if item.kind == "contact":
         auto = load_config(ws).get("mode") == "auto"
-        actions = apply_contact_decision(ws, item, decision, now, mode="auto" if auto else "assist")
+        actions = apply_contact_decision(
+            ws, item, decision, now, mode="auto" if auto else "assist", published=published
+        )
         queue_compaction(ws, item, now)
     else:
         console_role: Literal["admin", "attendant"] = (
@@ -97,6 +106,8 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
         to = actor if item.kind == "admin" else "self"
         reply = decision.reply
         said = decision.reply  # the model's own words; a hint printed by code is not part of them
+        question = ""  # the words that ask for a yes
+        forget(ws, actor)  # this answer replaces whatever was asked before
         if decision.command:
             # The model read text written by customers. It may only run what changes nothing;
             # anything else goes back to the person as a command they must send themselves.
@@ -105,14 +116,46 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
                 if is_read_only(cmd):
                     result = run_command(ws, console_role, actor, cmd, now)
                     actions += [Say(to, result.text), *result.actions]
-                elif not (reply and _holds(reply, cmd.raw)):
-                    hint = t("suggest_command", _lang(ws), command=cmd.raw)
-                    reply = f"{reply}\n{hint}" if reply else hint
+                else:
+                    shown = bool(reply) and _holds(reply or "", cmd.raw)
+                    hint = ""
+                    target = (
+                        single_target(ws, cmd)
+                        if model_may_propose(cmd) and not decision.drafts and not decision.remember
+                        else None
+                    )
+                    if target:
+                        # kept and shown by number: a position or a name could mean someone
+                        # else by the time of the yes
+                        exact = f"{cmd.raw.split()[0]} {target}"
+                        propose(ws, actor, exact, item.id)
+                        words = "or_yes" if shown and exact == cmd.raw else "suggest_yes"
+                        name = display_name(ws, target)
+                        hint = question = t(words, _lang(ws), command=exact, name=name)
+                    elif not shown:
+                        hint = t("suggest_command", _lang(ws), command=cmd.raw)
+                    if hint:
+                        reply = f"{reply}\n{hint}" if reply else hint
         drafts = keep_drafts(ws, decision.drafts, item.id, now, _lang(ws))
+        # exactly one thing was shown that a yes could mean: sending that draft or saving that line
+        alone = not decision.command and len(decision.drafts) + len(decision.remember) == 1
+        if alone and decision.drafts:
+            number = proposed_draft(ws, item.id)
+            send = parse_command(f"/enviar {number}") if number else None
+            if send:
+                propose(ws, actor, send.raw, item.id)
+                question = t("draft_yes", _lang(ws))
+                drafts.append(question)
         # what was asked to be remembered: only a proposal, shown in the helper's own words
         if decision.remember:
             if console_role == "admin":
                 drafts += keep_notes(ws, decision.remember, item.id, now, _lang(ws))
+                note = proposed_note(ws, item.id, now) if alone else None
+                save = parse_command(f"/gravar {note}") if note else None
+                if save:
+                    propose(ws, actor, save.raw, item.id)
+                    question = t("note_yes", _lang(ws))
+                    drafts.append(question)
             else:
                 drafts.append(t("keep_admin_only", _lang(ws)))
         if not reply and not drafts and not actions and decision.read_pages:
@@ -120,10 +163,11 @@ def apply_decision_text(ws: Workspace, item: WorkItem, raw: str, now: datetime) 
         for index, text in enumerate(_joined([reply, *drafts] if reply else drafts)):
             # the first message opens with the model's own words: the conversation keeps those,
             # not the draft notices or the command hint that code prints after (or instead of) them
+            arms = item.id if question and question in text else None
             if said and index == 0:
-                actions.append(Say(to, text, thread=item.kind, kept=said))
+                actions.append(Say(to, text, thread=item.kind, kept=said, arms=arms))
             else:
-                actions.append(Say(to, text))
+                actions.append(Say(to, text, arms=arms))
     complete(ws, item.id)
     return actions
 
@@ -157,10 +201,12 @@ def run_console_item(ws: Workspace, item: WorkItem, now: datetime) -> ConsoleOut
             outcome.actions.append(Say(to, captured.text))
             mark_handled(ws, item.id, event_id)
             continue
-        cmd = parse_command(line.text)
+        agreed = accepted(ws, actor, line.text, line.at)  # a yes to what the console proposed
+        cmd = parse_command(line.text) or agreed
         if cmd is None:
             outcome.needs_model = True
             continue
+        forget(ws, actor)  # its result stands below any question asked before
         result = run_command(ws, role, actor, cmd, now, message_id=line.message_id)
         outcome.actions += [Say(to, result.text), *result.actions]
         mark_handled(ws, item.id, event_id)

@@ -51,6 +51,8 @@ tn_assist kb-write --path pricing.md --visibility public --description "plans an
 
 For every topic ask "is this for customers to read, or only for the team?" Public files may be said to customers. Internal files (margins, supplier terms, staff rules) must be `--visibility internal`. Never publish something the person did not say is for customers. Details: [knowledge.md](knowledge.md).
 
+Then ask for the business's own public site (a help center, a catalog or a documentation site), the one thing that most reduces how often a person has to be called. If there is one and they agree, run `tn_assist live-pages add https://<its address>` (at most three sites). Tell them: with the unattended runner the assistant reads pages of that site to answer customers and the team, and whatever is published there may be told to a customer. Add only a site the business writes itself, never one where visitors can publish. In a session you read pages with your own tools.
+
 ## 6. Other systems
 
 If the harness has other MCP servers installed (a catalog, a CRM, an agenda), follow [integrations.md](integrations.md) now.

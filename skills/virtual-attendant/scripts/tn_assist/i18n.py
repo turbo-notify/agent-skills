@@ -81,38 +81,45 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Hi! I am the virtual attendant of {business}. How can I help?",
     },
     "pricing_page": {
-        "pt": "Os planos, preços e limites atuais estão sempre na página de preços: {url}",
-        "en": "Current plans, prices and limits are always on the pricing page: {url}",
+        "pt": "Isso depende do plano. O que vale hoje está sempre aqui: {url}\nMe conta o que você quer fazer no WhatsApp que eu te explico como funciona.",
+        "en": "That depends on the plan. What applies today is always here: {url}\nTell me what you want to do on WhatsApp and I'll explain how it works.",
     },
     "handoff_default": {
-        "pt": (
-            "Vou pedir para uma pessoa da equipe continuar essa conversa com você. "
-            "Ela responde assim que puder."
-        ),
-        "en": (
-            "I will ask someone on the team to continue this conversation with you. "
-            "They will reply as soon as they can."
-        ),
+        "pt": "Chamei uma pessoa da equipe para ver isso com você. Enquanto isso, pode me contar mais ou perguntar outra coisa.",
+        "en": "I've called someone on the team to look at this with you. Meanwhile, you can tell me more or ask something else.",
     },
     "ai_disclosure": {
         "pt": "Sou o assistente virtual deste negócio, uma inteligência artificial.",
         "en": "I am this business's virtual assistant, an AI.",
     },
+    "pricing_again": {
+        "pt": "Para valores, vale o que está em {url}. Se a dúvida for sobre como algo funciona, me conta o seu caso que eu explico.",
+        "en": "For prices, go by what is at {url}. If you want to know how something works, tell me your case and I'll explain.",
+    },
+    "waiting_default": {
+        "pt": "A equipe já foi avisada e responde por aqui. Se quiser adiantar, me conta o que você precisa.",
+        "en": "The team has been told and will answer here. To get ahead, tell me what you need.",
+    },
+    "waiting_wrote": {
+        "pt": "{name} ({number}) ainda espera uma pessoa e escreveu: {last}\nO assistente respondeu: {reply}\nPara assumir, escreva a esse número pelo telefone.",
+        "en": "{name} ({number}) is still waiting for a person and wrote: {last}\nThe assistant answered: {reply}\nTo take over, write to that number from the phone.",
+    },
+    "waiting_drafted": {
+        "pt": "(nada ainda: deixei um rascunho esperando aprovação) {text}",
+        "en": "(nothing yet: a draft is waiting for approval) {text}",
+    },
+    "reply_blocked_waiting": {
+        "pt": "(a resposta pronta foi bloqueada para proteger {why})",
+        "en": "(the prepared answer was blocked to protect {why})",
+    },
+    "waiting_nothing": {"pt": "(nada)", "en": "(nothing)"},
     "dnc_default": {
         "pt": "Tudo bem, não vou mais enviar mensagens por aqui.",
         "en": "Okay, I will not send you more messages here.",
     },
     "escalation_notice": {
-        "pt": (
-            "Uma pessoa precisa assumir o atendimento de {name} ({number}).\n"
-            "Motivo: {reason}\nResumo: {summary}\nÚltima mensagem: {last}\n"
-            "Para encerrar e devolver ao assistente, envie /retomar {number}."
-        ),
-        "en": (
-            "A person needs to take over {name} ({number}).\n"
-            "Reason: {reason}\nSummary: {summary}\nLast message: {last}\n"
-            "To close it and hand it back to the assistant, send /resume {number}."
-        ),
+        "pt": "{name} ({number}) precisa de uma pessoa.\nMotivo: {reason}\nResumo: {summary}\nÚltima mensagem: {last}\nO assistente segue atendendo até você escrever a esse número. Quando resolver, envie /retomar {number}.",
+        "en": "{name} ({number}) needs a person.\nReason: {reason}\nSummary: {summary}\nLast message: {last}\nThe assistant keeps answering until you write to that number. When it is solved, send /resume {number}.",
     },
     "escalation_reminder": {
         "pt": "Lembrete: {name} ({number}) espera uma pessoa há {hours} horas.\nPara encerrar, envie /retomar {number}.",

@@ -8,7 +8,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from tn_assist.apply import ProposedDraft, add_console_draft
+from tn_assist.apply import (
+    ProposedDraft,
+    add_console_draft,
+    list_drafts,
+)
 from tn_assist.egress import check_egress, quotes_another_customer
 from tn_assist.i18n import Lang, t
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
@@ -67,3 +71,11 @@ def keep_drafts(
             text += "\n" + t("draft_closes", lang)
         shown.append(text)
     return shown
+
+
+def proposed_draft(ws: Workspace, seed: str) -> int | None:
+    """The number of the first draft this turn kept, when it kept one that may be sent as is."""
+    for draft in list_drafts(ws):
+        if draft.get("event_id") == f"{seed}-draft0" and not draft.get("blocked"):
+            return int(draft["n"])
+    return None

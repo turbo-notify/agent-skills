@@ -28,11 +28,13 @@ from typing import Any, Literal, Protocol
 from tn_assist import __version__
 from tn_assist.apply import (
     Action,
+    Decision,
     InvalidDecision,
     NotifyAdmins,
     NotifySelfChat,
     Say,
     Silent,
+    answerable,
     due_reminders,
     hand_over_undelivered,
     parse_decision,
@@ -54,7 +56,12 @@ from tn_assist.i18n import Lang, t
 from tn_assist.ingest import PAGE_LIMIT, CollectResult, collect_since, ingest
 from tn_assist.langguess import guess_language
 from tn_assist.live import LiveView, open_view, read_pages
-from tn_assist.memory import purge_expired, read_lines_at, set_text_at
+from tn_assist.memory import (
+    purge_expired,
+    read_lines_at,
+    revise_old_caps,
+    set_text_at,
+)
 from tn_assist.pack import build_pack
 from tn_assist.paths import ContactKey, Workspace
 from tn_assist.profiles import Child, Role, UnsupportedHarness, build_child
@@ -494,34 +501,50 @@ def _decide(
         return spawn(child)
 
 
-def _decide_console(
+def _pages_to_read(decision: Decision, view: LiveView) -> tuple[str, ...]:
+    """The pages the model asked for, or the allowed ones it points to without having read them."""
+    if decision.reply is None:
+        return decision.read_pages
+    given = {word.rstrip(".,;:!?)]}*_") for word in decision.reply.split()}
+    return tuple(url for url in view.listed if url in given or url.rstrip("/") in given)[:3]
+
+
+def _decide_with_pages(
     cfg: RunnerConfig,
     item: WorkItem,
     spawn: Spawn,
     now: datetime,
     report: CycleReport,
     heartbeat: Callable[[], object],
-) -> str:
-    """A console turn, with one more round when the model asks to read allowed pages."""
+) -> tuple[str, str]:
+    """The model's answer, with one more round when it needs allowed pages, and the words read."""
     ws = cfg.workspace
-    view = open_view(ws, now) if item.kind in ("admin", "attendant") else None
+    kind: Literal["contact", "admin", "attendant"]
+    if item.kind == "contact":
+        kind = "contact"
+    elif item.kind == "admin":
+        kind = "admin"
+    elif item.kind == "attendant":
+        kind = "attendant"
+    else:
+        return _decide(cfg, item, spawn, now, report), ""
+    view = open_view(ws, now)
     raw = _decide(cfg, item, spawn, now, report, view)
     if view is None:
-        return raw
-    role: Literal["admin", "attendant"] = "admin" if item.kind == "admin" else "attendant"
-    first = parse_decision(role, raw)
-    if first.reply is not None or not first.read_pages:
-        return raw
-    read = read_pages(ws, view, first.read_pages, now)
-    _log(ws, "pages_read", asked=len(first.read_pages), read=sum(1 for p in read.pages if p.text))
+        return raw, ""
+    wanted = _pages_to_read(parse_decision(kind, raw), view)
+    if not wanted:
+        return raw, ""
+    read = read_pages(ws, view, wanted, now)
+    _log(ws, "pages_read", asked=len(wanted), read=sum(1 for p in read.pages if p.text))
     heartbeat()
-    return _decide(cfg, item, spawn, now, report, read)
+    published = "\n".join(f"{page.url}\n{page.text}" for page in read.pages if page.text)
+    return _decide(cfg, item, spawn, now, report, read), published
 
 
 def _answerable(ws: Workspace, item: WorkItem) -> bool:
     assert item.contact is not None
-    state = load_state(ws, ContactKey.parse(item.contact)).state
-    return state is ContactState.ACTIVE and not load_config(ws).get("paused")
+    return answerable(ws, ContactKey.parse(item.contact))
 
 
 def _process(
@@ -536,7 +559,7 @@ def _process(
     ws = cfg.workspace
     if item.kind == "contact" and not _answerable(ws, item):
         _keep_text(cfg, api, item)  # a person may ask the console about it later
-        complete(ws, item.id)  # paused, handed off or opted out: no model, no reply
+        complete(ws, item.id)  # paused, taken by a person or opted out: no model, no reply
         return
     if item.kind == "errand" and not errand_answerable(ws, item):
         # the owner holds it, or it is over: keep the text while the platform still has it, then
@@ -555,11 +578,11 @@ def _process(
             # failing model step later cannot lose them
             outbox_add(ws, expand(ws, outcome.actions, seed=item.id), now=now)
         if outcome.needs_model:
-            raw = _decide_console(cfg, item, spawn, now, report, heartbeat)
-            actions += apply_decision_text(ws, item, raw, now)
+            raw, published = _decide_with_pages(cfg, item, spawn, now, report, heartbeat)
+            actions += apply_decision_text(ws, item, raw, now, published)
     else:
-        raw = _decide(cfg, item, spawn, now, report)
-        actions += apply_decision_text(ws, item, raw, now)
+        raw, published = _decide_with_pages(cfg, item, spawn, now, report, heartbeat)
+        actions += apply_decision_text(ws, item, raw, now, published)
     if any(isinstance(action, Silent) for action in actions):
         report.silenced += 1
         _log(ws, "contact_silenced", kind=item.kind)
@@ -647,11 +670,17 @@ def run_cycle(
     ws = cfg.workspace
     now = now or datetime.now(timezone.utc)
     report = CycleReport()
+    started = time.monotonic()
+
+    def left() -> datetime:  # the time a delivery really leaves, after the model's own time
+        return now + timedelta(seconds=time.monotonic() - started)
+
     lock = WorkspaceLock(ws.path("runner.lock"))
     if not lock.acquire(ttl_s=LEASE_SECONDS):
         report.busy = True
         return report
     try:
+        revise_old_caps(ws)
         _execute(cfg, api, now, report, sleep, lock.heartbeat)
         cursor_state = read_json(ws.path("cursor.json"), {})
         cursor = cursor_state.get("last_event_id") if isinstance(cursor_state, dict) else None
@@ -752,8 +781,8 @@ def run_cycle(
             purge_expired(ws, now)
             write_json_atomic(ws.path("purged.json"), {"at": utc_iso(now)})
         _keep_room(ws, api, now)
-        if _execute(cfg, api, now, report, sleep):
-            _execute(cfg, api, now, report, sleep)  # a refusal queued a notice; send it now
+        if _execute(cfg, api, left(), report, sleep):
+            _execute(cfg, api, left(), report, sleep)  # a refusal queued a notice; send it now
         _log(
             ws,
             "cycle",

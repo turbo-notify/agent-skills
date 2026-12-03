@@ -22,6 +22,10 @@ _HYDRATED_KINDS = ("contact", "admin", "attendant", "owner", "errand")
 MAX_EVENT_IDS = 200
 
 
+#: Marks the turn that answers old messages again, in the work item and in the reply's name.
+AGAIN = "-again"
+
+
 @dataclass(frozen=True)
 class WorkItem:
     id: str
@@ -102,11 +106,24 @@ def _union(first: tuple[str, ...], second: tuple[str, ...]) -> tuple[str, ...]:
     return first + tuple(e for e in second if e not in first)
 
 
-def _merge(old: WorkItem, new: WorkItem) -> WorkItem:
-    """``old`` holds the older messages: they stay first, and what was already done is kept."""
-    ids = _union(old.event_ids, new.event_ids)
+def _answers_again(item: WorkItem) -> str:
+    """The mark of a turn that answers old messages a second time, with its suffix, or nothing."""
+    return "".join(item.id.partition(AGAIN)[1:])
+
+
+def _merge(old: WorkItem, new: WorkItem, *, new_in_order: bool = False) -> WorkItem:
+    """``old`` holds the older messages: they stay first, and what was already done is kept.
+    ``new_in_order`` says that ``new`` lists the conversation in order, ``old``'s messages
+    included, so its order wins. A turn that answers again stays one after the merge, or the
+    answer would take the name of one already used."""
+    if new_in_order:
+        ids = _union(new.event_ids, old.event_ids)
+    else:
+        ids = _union(old.event_ids, new.event_ids)
+    mark = _answers_again(old) or _answers_again(new)
     return replace(
         old,
+        id=old.id.partition(AGAIN)[0] + mark,
         event_ids=ids[-MAX_EVENT_IDS:],
         hydrated_ids=_union(old.hydrated_ids, new.hydrated_ids),
         handled_ids=_union(old.handled_ids, new.handled_ids),
@@ -123,7 +140,10 @@ def enqueue(ws: Workspace, item: WorkItem, *, older: bool = False) -> WorkItem:
     existing = read_json(path, None)
     if isinstance(existing, dict):
         pending = WorkItem.from_json(existing)
-        merged = _merge(item, pending) if older else _merge(pending, item)
+        if older:
+            merged = _merge(item, pending)
+        else:
+            merged = _merge(pending, item, new_in_order=bool(_answers_again(item)))
     else:
         merged = item
     write_json_atomic(path, merged.to_json())

@@ -16,6 +16,7 @@ from tn_assist.memory import Card, Fact, Policy, append_line, set_line_text, wri
 from tn_assist.pack import (
     ABOUT_PLANS_FORMAT,
     CONTACT_OUTPUT_FORMAT,
+    CONTACT_PAGES_FORMAT,
     ESCALATION_TRIGGERS,
     Pack,
     build_pack,
@@ -173,7 +174,7 @@ def test_every_field_the_parser_accepts_is_in_the_format_and_in_the_reference() 
     root = Path(__file__).resolve().parents[2] / "skills" / "virtual-attendant" / "references"
     turn = (root / "contact-turn.md").read_text(encoding="utf-8")
     # the second part is only in the pack of the platform's own attendant
-    asked = CONTACT_OUTPUT_FORMAT + ABOUT_PLANS_FORMAT
+    asked = CONTACT_OUTPUT_FORMAT + ABOUT_PLANS_FORMAT + CONTACT_PAGES_FORMAT
     for key in _CONTACT_KEYS:
         assert f'"{key}"' in asked, key
         assert f"`{key}`" in turn, key

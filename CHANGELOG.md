@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0
+
+The virtual attendant resolves more and no longer goes quiet.
+
+- When it calls a person, it keeps answering the customer until that person writes: it does not decide the matter, it tells you when the customer writes again. To stop it, write to the customer or use `/assumir` (`/takeover`).
+- Giving a conversation back (`/retomar`, `/resume`) now answers what the customer left unanswered in the last 24 hours.
+- Customer answers can come from your own site: the pages you allow with `tn_assist live-pages add https://...` are now read for customers too, not only for the console. Whatever you publish there may be told to a customer. If you had allowed a site that visitors can write on, remove it.
+- It answers first and asks for a person in the same turn when the answer is missing. In refund, exchange, warranty, complaint and order cases it gives your written rule and never rules on the customer's case.
+- Better writing on WhatsApp: shorter, no internal words, no repeated sentences, no document formatting.
+- In the console, a plain yes (`sim`) within 10 minutes runs what was just shown: giving a conversation back or taking it, sending the one draft shown, saving the one line shown. Everything else is still typed in full.
+- Reply limits per customer went from 6 an hour and 30 a day to 20 and 60. If your installation still had the old pair, it gets the new one once.
+
 ## 1.6.4
 
 - The administrator console no longer says it will do something it cannot. Ask it to remember something and it shows the exact line, the file and who may see it; `/gravar <n>` (`/save <n>`) saves it as a dated line, which counts as a correction. Customer and team numbers and credentials are never saved this way.

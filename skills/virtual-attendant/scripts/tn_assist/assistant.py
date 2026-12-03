@@ -37,6 +37,7 @@ from tn_assist.errands import (
 from tn_assist.i18n import Lang
 from tn_assist.memory import read_lines_at, record_said
 from tn_assist.paths import Workspace
+from tn_assist.pending import arm
 from tn_assist.queue import WorkItem, complete, drop_outbox_for, enqueue, mark_handled
 from tn_assist.store import append_jsonl_once, read_json
 from tn_assist.threads import thread_path
@@ -799,6 +800,7 @@ def guard_delivery(ws: Workspace, op: dict[str, Any]) -> bool:
 
 def after_delivery(ws: Workspace, op: dict[str, Any], now: datetime) -> None:
     record_said(ws, op, now)  # a console chat keeps what was answered in it, once it has left
+    arm(ws, op, now)  # a proposal counts from the moment its question left
     errand_id = op.get("errand")
     if not errand_id or op.get("kind") == "thanks":
         return

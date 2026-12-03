@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
+from tn_assist.config import load_config, save_config
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.sanitize import clean_fact_value
 from tn_assist.store import (
@@ -47,8 +48,8 @@ class Policy:
     compaction_trigger_tokens: int = 3000
     raw_retention_days: int = 90
     episodes_in_pack: int = 2
-    reply_cap_per_hour: int = 6
-    reply_cap_per_day: int = 30
+    reply_cap_per_hour: int = 20
+    reply_cap_per_day: int = 60
     handoff_reminder_hours: int = 4
     auto_resume_after_minutes: int | None = None  # off; at least AUTO_RESUME_MIN_MINUTES
 
@@ -397,3 +398,24 @@ def purge_expired(ws: Workspace, now: datetime) -> int:
             os.chmod(tmp, 0o600)
             os.replace(tmp, transcript)
     return removed
+
+
+#: The limits the setup wrote before 1.7.0, which a real conversation passed in one sitting.
+_OLD_CAPS = {"reply_cap_per_hour": 6, "reply_cap_per_day": 30}
+
+
+def revise_old_caps(ws: Workspace) -> None:
+    """Once per workspace: an installation that still has the limits the setup wrote gets the new
+    ones. Limits someone chose, then or later, are theirs."""
+    config = load_config(ws)
+    if config.get("caps_revision"):
+        return
+    path = ws.path("memory-policy.json")
+    data = read_json(path, None)
+    if isinstance(data, dict) and all(data.get(k) == v for k, v in _OLD_CAPS.items()):
+        fresh = Policy()
+        data.update(
+            reply_cap_per_hour=fresh.reply_cap_per_hour, reply_cap_per_day=fresh.reply_cap_per_day
+        )
+        write_json_atomic(path, data)
+    save_config(ws, {**config, "caps_revision": 1})
