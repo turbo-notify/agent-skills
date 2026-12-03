@@ -14,6 +14,7 @@ One folder per number: `knowledge/`. `INDEX.md` lists every file in one line, `-
 
 ## Rules
 
+- Customers hear what is written here. Public files read best in the words a customer would use, saying what the customer can do. When a text the person gave sounds like a brochure or a manual, show them a plainer version and save it only if they agree.
 - Write the person's words, not your guess. Do not fill gaps. A missing price is a reason to escalate, not to invent.
 - Ask "is this for customers?" for every topic. A margin, a supplier cost or an internal rule is `internal`.
 - Prices have a date or a condition when the person gives one ("until 31/10", "for new customers").
