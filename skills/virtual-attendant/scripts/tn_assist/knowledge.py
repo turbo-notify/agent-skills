@@ -37,6 +37,10 @@ _DEFAULT_FILES = {
 }
 
 
+def is_knowledge_name(name: str) -> bool:
+    return bool(_NAME.match(name)) and ".." not in name.split("/")
+
+
 class InvalidKnowledgePath(ValueError):
     """The path is not a plain markdown file name inside the knowledge folder."""
 

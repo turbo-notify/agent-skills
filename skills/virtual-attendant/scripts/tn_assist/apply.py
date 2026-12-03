@@ -53,7 +53,7 @@ _CONTACT_KEYS = frozenset(
     {"reply", "facts", "escalate", "language", "state", "quote", "no_reply_needed"}
 )
 _MESSAGE_ID = re.compile(r"^msg_[0-9a-f]{32}$")
-_CONSOLE_KEYS = frozenset({"reply", "command", "drafts"})
+_CONSOLE_KEYS = frozenset({"reply", "command", "drafts", "read_pages", "remember"})
 #: A draft is a chat message a person reads whole before sending it.
 MAX_DRAFT_CHARS = 1500
 MAX_DRAFTS = 5
@@ -105,6 +105,15 @@ class ProposedDraft:
 
 
 @dataclass(frozen=True)
+class Remember:
+    """Something the console model proposes to keep. A person confirms it with a command."""
+
+    topic: str
+    text: str
+    visibility: str = "internal"
+
+
+@dataclass(frozen=True)
 class Decision:
     reply: str | None = None
     facts: tuple[DecisionFact, ...] = ()
@@ -117,6 +126,9 @@ class Decision:
     #: The model says the customer only closed the conversation. Honoured only behind
     #: ``closing.closes_conversation``; without it, a reply of null still hands the customer over.
     no_reply_needed: bool = False
+    #: Console only: pages of the allowed list to read before answering, and what to keep.
+    read_pages: tuple[str, ...] = ()
+    remember: tuple[Remember, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -254,6 +266,42 @@ def _proposed_drafts(raw: Any) -> tuple[ProposedDraft, ...]:
     return tuple(drafts)
 
 
+MAX_WANTED_PAGES = 3
+MAX_PROPOSED_NOTES = 3
+_NOTE_VISIBILITY = ("public", "internal")
+
+
+def _wanted_pages(value: Any) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not all(isinstance(v, str) and len(v) <= 300 for v in value):
+        raise InvalidDecision('"read_pages" must be a list of page addresses from the list')
+    return tuple(value[:MAX_WANTED_PAGES])
+
+
+def _proposed_notes(value: Any) -> tuple[Remember, ...]:
+    if value is None:
+        return ()
+    shape = '"remember" must be a list of objects with "topic", "text" and optional "visibility"'
+    if not isinstance(value, list) or len(value) > MAX_PROPOSED_NOTES:
+        raise InvalidDecision(f"{shape}, at most {MAX_PROPOSED_NOTES}")
+    notes = []
+    for entry in value:
+        if not isinstance(entry, dict) or not {"topic", "text"} <= set(entry) <= {
+            "topic",
+            "text",
+            "visibility",
+        }:
+            raise InvalidDecision(shape)
+        topic = _text(entry["topic"], "topic", 60)
+        text = _text(entry["text"], "text", 600)
+        visibility = entry.get("visibility") or "internal"
+        if not topic or not text or visibility not in _NOTE_VISIBILITY:
+            raise InvalidDecision(shape)
+        notes.append(Remember(clean_fact_value(topic, 60), clean_fact_value(text, 600), visibility))
+    return tuple(note for note in notes if note.topic and note.text)
+
+
 def parse_decision(role: Role, raw: str) -> Decision:
     data = _extract_json(raw)
     if not isinstance(data, dict):
@@ -268,10 +316,13 @@ def parse_decision(role: Role, raw: str) -> Decision:
         )
     reply = _text(data.get("reply"), "reply", MAX_REPLY_CHARS)
     if role != "contact":
+        reply = reply if reply and reply.strip() else None
         return Decision(
             reply=reply,
             command=_text(data.get("command"), "command", 500),
             drafts=_proposed_drafts(data.get("drafts")),
+            read_pages=_wanted_pages(data.get("read_pages")),
+            remember=_proposed_notes(data.get("remember")),
         )
     facts_raw = data.get("facts", [])
     if not isinstance(facts_raw, list):

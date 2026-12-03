@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from tn_assist import __version__, doctor, service
+from tn_assist import live as live_pages
 from tn_assist.admins import (
     AdminError,
     ConnectedNumberNeedsConfirmation,
@@ -530,6 +531,29 @@ def cmd_admin(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def cmd_live_pages(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
+    """The public sites the administrator and attendant chats may read. Only a terminal sets them:
+    a chat message can never add an address the helper will connect to."""
+    config = load_config(ws)
+    allowed = live_pages.sites(ws)
+    if args.action == "list":
+        return {"live_pages": allowed}
+    if not args.address:
+        raise CliError("refused", "give the address, such as https://docs.example.com")
+    try:
+        site = live_pages.parse_site(args.address)
+    except live_pages.InvalidSite as error:
+        raise CliError("refused", str(error)) from error
+    if args.action == "remove":
+        allowed = [s for s in allowed if s != site]
+    elif site not in allowed:
+        if len(allowed) >= live_pages.MAX_SITES:
+            raise CliError("refused", f"at most {live_pages.MAX_SITES} sites; remove one first")
+        allowed.append(site)
+    save_config(ws, {**config, live_pages.CONFIG_KEY: allowed})
+    return {"live_pages": allowed}
+
+
 def cmd_source(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     registry = SourceRegistry.load(ws)
     if args.action == "discover":
@@ -860,6 +884,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--personal", action="store_true")
     p.add_argument("--confirmed", action="store_true")
     p.add_argument("--marker")
+    p = add("live-pages", now=False)
+    p.add_argument("action", choices=["list", "add", "remove"])
+    p.add_argument("address", nargs="?", help="https://host[/path] of a public site")
     p = add("kb-write", now=False)
     p.add_argument("--path", required=True)
     p.add_argument("--visibility", choices=["public", "internal"], required=True)
@@ -924,6 +951,7 @@ _WORKSPACE_COMMANDS = {
     "admin": cmd_admin,
     "source": cmd_source,
     "kb-write": cmd_kb_write,
+    "live-pages": cmd_live_pages,
     "version-check": cmd_version_check,
     "undelivered": cmd_undelivered,
     "room": cmd_room,

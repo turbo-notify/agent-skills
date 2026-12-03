@@ -95,6 +95,9 @@ _GROUPS = (
 )
 
 
+_DATED = re.compile(r"^- \(\d{4}-\d{2}-\d{2}\) ")
+
+
 def _fold(word: str) -> str:
     base = unicodedata.normalize("NFKD", word.lower())
     return "".join(ch for ch in base if not unicodedata.combining(ch))
@@ -144,6 +147,12 @@ def _wanted(texts: tuple[tuple[str, float], ...]) -> dict[str, float]:
     return wanted
 
 
+def _matched_text(body: str) -> str:
+    """The start of a file, and every dated line after it: what was saved last is at the end."""
+    later = [line for line in body[2000:].splitlines() if _DATED.match(line)]
+    return "\n".join([body[:2000], *later])
+
+
 def select_knowledge(
     index_text: str,
     query: str,
@@ -162,7 +171,7 @@ def select_knowledge(
     """
     skip = set(exclude)
     docs = {
-        path: stems(f"{path} {description} {(bodies or {}).get(path, '')[:2000]}")
+        path: stems(f"{path} {description} {_matched_text((bodies or {}).get(path, ''))}")
         for path, description in parse_index(index_text)
         if path not in skip
     }

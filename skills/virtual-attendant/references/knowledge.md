@@ -10,6 +10,7 @@ One folder per number: `knowledge/`. `INDEX.md` lists every file in one line, `-
 
 - The configurator: `tn_assist kb-write --path pricing.md --visibility public|internal --description "..." --from-file <file>`.
 - Administrators, later, from WhatsApp: `/ensinar <topic>`, then plain messages, then `/pronto`, then `/publico` or `/interno`. The text is stored word for word.
+- Administrators can also just ask the console to remember something. It shows the line it would save, and `/gravar <n>` (`/save <n>`, optionally `publico`/`interno`) appends it to the topic file as `- (date) line`. A dated line corrects what the file said before; tidy the file by hand when it grows.
 
 ## Rules
 

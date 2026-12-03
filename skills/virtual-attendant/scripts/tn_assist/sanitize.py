@@ -7,6 +7,7 @@ a closing tag, a new heading, a new list line, a forged provenance mark.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _TAG = re.compile(r"(customer|person)[_ -]?message", re.IGNORECASE)
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f‪-‮⁦-⁩]")
@@ -24,9 +25,17 @@ def one_line(text: str) -> str:
     return LINE_JOIN.join(part.strip() for part in text.splitlines() if part.strip())
 
 
+def visible_only(text: str) -> str:
+    """Without characters nobody sees: format marks, tag letters and the extra variation
+    selectors. What a person confirms, or reads in a file, is then all there is."""
+    return "".join(
+        ch for ch in text if unicodedata.category(ch) != "Cf" and not 0xE0000 <= ord(ch) <= 0xE01EF
+    )
+
+
 def clean_fact_value(text: str, limit: int = 300) -> str:
     """A stored fact is one plain line: no control characters, markup or provenance mark."""
-    text = _CONTROL.sub(" ", text)
+    text = visible_only(_CONTROL.sub(" ", text))
     text = " ".join(text.split())
     text = _LIST_LEAD.sub("", text)
     text = text.replace("**", "").replace("__", "").replace("`", "'")

@@ -72,6 +72,7 @@ a running service moves to the new version by itself. A runner you started in a 
 - The Turbo Notify API at `https://api.turbonotify.com`, called by the helper with your API key when the unattended runner or a console command sends a message.
 - One network address besides Turbo Notify: `raw.githubusercontent.com/turbo-notify/agent-skills/main/latest.json`, read about once an hour (and again after 10 minutes if a check fails) for the version check. A failure changes nothing.
 - Only when you run `tn_assist update` yourself: for a folder you cloned, `git fetch` against the `origin` of that folder (GitHub, for the default install), to move it to the newest release of your major version; for a Claude Code or Codex plugin, that program's own `plugin` update commands, which reach whatever that program's marketplace reaches. Nothing updates without you running it.
+- Only if you allow a site with `tn_assist live-pages add https://...` (none by default): when an administrator or attendant writes to the console, the helper reads that site's sitemap and, if the model asks for them, up to three of its pages. Only `GET` over `https` to that host, with nothing of yours in the request; the copies are kept for reuse in your data folder. A customer's turn never reads them.
 - Your other MCP servers only if you allow each one during setup.
 
 ## What it runs and what it sends
