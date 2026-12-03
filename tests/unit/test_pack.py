@@ -125,6 +125,22 @@ def test_the_contract_asks_like_an_attendant_and_never_into_a_dead_end(tmp_path:
         assert needle in rules, needle
 
 
+def test_the_contract_speaks_the_customers_language_even_over_technical_knowledge(
+    tmp_path: Path,
+) -> None:
+    ws = setup(tmp_path)
+    pack = build_pack(ws, item_for(ws, f.ANA, f.inbound_text(preview="oi")), now=NOW)
+    rules = pack.text.split("## ")[0]
+    for needle in (
+        "Talk at the customer's level, whatever the knowledge sounds like",
+        "no technical, product or sales term they did not use",
+        "do not recite everything the business offers",
+        "what they could do with it",
+        "two or three everyday examples that the knowledge supports",
+    ):
+        assert needle in rules, needle
+
+
 #: The seven reasons D6 of the design gives for handing a customer to a person, each with the words
 #: that carry it in the contract the model reads and in the references an agent reads.
 D6_IN_THE_PACK = {

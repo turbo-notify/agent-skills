@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.3
+
+- The virtual attendant talks at the customer's level even when your knowledge is written like a brochure or a manual: everyday words about what they can do, no jargon they did not use, no list of everything you offer. It asks what they want to do, with a few examples your knowledge supports. A technical question still gets a technical answer.
+- When you teach it something that sounds like a brochure or a manual, the setup now shows you a plainer version and saves it only if you agree.
+
 ## 1.7.2
 
 The virtual attendant asks better.
