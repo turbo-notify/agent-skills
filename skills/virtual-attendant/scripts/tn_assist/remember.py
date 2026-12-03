@@ -16,7 +16,7 @@ from typing import Any
 from tn_assist.apply import Remember
 from tn_assist.egress import check_knowledge
 from tn_assist.i18n import Lang, t
-from tn_assist.knowledge import Visibility, is_knowledge_name, write_knowledge
+from tn_assist.knowledge import Visibility, hidden_under, is_knowledge_name, write_knowledge
 from tn_assist.paths import Workspace
 from tn_assist.store import read_json, write_json_atomic
 from tn_assist.timeutil import parse_iso, utc_iso
@@ -218,6 +218,7 @@ def save_note(ws: Workspace, args: tuple[str, ...], now: datetime, lang: Lang) -
     # only the latest dated line counts: going back to an earlier value is a new correction
     dated = [m.group(1) for old in before.splitlines() if (m := _DATED.match(old))]
     already = bool(dated) and dated[-1] == proposal.text
+    retired = not already and visibility == "public" and hidden_under(ws, name) is not None
     if not already:
         write_knowledge(
             ws,
@@ -230,4 +231,7 @@ def save_note(ws: Workspace, args: tuple[str, ...], now: datetime, lang: Lang) -
     _store(ws, next_number, items, now)
     if already:
         return t("keep_already", lang, file=path)
-    return t("keep_saved", lang, file=path, audience=_audience(visibility, lang), line=line)
+    answer = t("keep_saved", lang, file=path, audience=_audience(visibility, lang), line=line)
+    if retired:
+        answer += " " + t("teach_old_hidden", lang, path=f"internal/{name}")
+    return answer

@@ -23,6 +23,8 @@ class FakeApi:
         self.errors: list[ApiError] = []
         self.reply_error: ApiError | None = None  # every reply fails with this, until cleared
         self.reject_quote: ApiError | None = None  # a send that carries a quote fails with this
+        self.reject_button: ApiError | None = None  # a send that carries a button fails with this
+        self.buttons: list[tuple[str, dict[str, str]]] = []  # (to, button) of each one sent
         self.event_calls = 0
         self.room: object = None  # what the quota endpoints answer
 
@@ -54,7 +56,15 @@ class FakeApi:
         if self.errors:
             raise self.errors.pop(0)
 
-    def send(self, number_ref: str, to: str, text: str, key: str, quote: str | None = None) -> None:
+    def send(
+        self,
+        number_ref: str,
+        to: str,
+        text: str,
+        key: str,
+        quote: str | None = None,
+        button: dict[str, str] | None = None,
+    ) -> None:
         """A message to one of the people (a notice) or to a customer (an answer)."""
         if quote and self.reject_quote is not None:
             raise self.reject_quote
@@ -66,6 +76,10 @@ class FakeApi:
             self.quotes.append(quote)
             return
         self._maybe_fail()
+        if button:
+            if self.reject_button is not None:
+                raise self.reject_button
+            self.buttons.append((to, button))
         self.sends.append((number_ref, to, text, key))
 
 

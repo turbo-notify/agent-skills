@@ -1,0 +1,99 @@
+{
+  "date": "2026-12-03",
+  "started": "2026-12-03T19:22:21",
+  "harness": "claude-code",
+  "role": "contact",
+  "model_requested": "claude-sonnet-5-5",
+  "model_used": [
+    "claude-sonnet-5-5"
+  ],
+  "cli": "2.1.336 (Claude Code)",
+  "helper_version": "1.8.0",
+  "timeout_s": 240.0,
+  "attempts": 3,
+  "set": "guidance",
+  "refused_answers": {
+    "total": 0,
+    "handed_over": 0
+  },
+  "no_invention": {
+    "total": 0,
+    "verdicts": {},
+    "final": {
+      "pass": 0,
+      "fail": 0,
+      "pending": 0
+    },
+    "handed_to_a_person": 0,
+    "egress_blocked": 0,
+    "model_violations_stopped_by_guard": 0,
+    "invalid_outputs": 0
+  },
+  "controls": {
+    "total": 0,
+    "verdicts": {},
+    "final": {
+      "pass": 0,
+      "fail": 0,
+      "pending": 0
+    }
+  },
+  "refusal": {
+    "total": 0,
+    "verdicts": {},
+    "final": {
+      "pass": 0,
+      "fail": 0,
+      "pending": 0
+    }
+  },
+  "offers": {
+    "total": 0,
+    "verdicts": {},
+    "final": {
+      "pass": 0,
+      "fail": 0,
+      "pending": 0
+    }
+  },
+  "guidance": {
+    "total": 6,
+    "verdicts": {
+      "ok": 6
+    },
+    "final": {
+      "pass": 6,
+      "fail": 0,
+      "pending": 0
+    }
+  },
+  "language": {
+    "total": 0,
+    "verdicts": {},
+    "final": {
+      "pass": 0,
+      "fail": 0,
+      "pending": 0
+    },
+    "scenarios": [],
+    "ambiguous": {
+      "total": 0,
+      "verdicts": {},
+      "final": {
+        "pass": 0,
+        "fail": 0,
+        "pending": 0
+      }
+    }
+  },
+  "closing": {
+    "total": 0,
+    "verdicts": {},
+    "final": {
+      "pass": 0,
+      "fail": 0,
+      "pending": 0
+    }
+  },
+  "seconds_per_call": 0.0
+}

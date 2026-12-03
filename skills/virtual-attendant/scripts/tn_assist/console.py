@@ -10,8 +10,9 @@ import json
 import re
 import shutil
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -43,13 +44,15 @@ from tn_assist.commands import (
     parse_command,
 )
 from tn_assist.config import load_config, save_config
+from tn_assist.guidance import GUIDANCE_MAX, keep
 from tn_assist.i18n import t
+from tn_assist.knowledge import keep_for_the_team
 from tn_assist.memory import AUTO_RESUME_MIN_MINUTES, Card, Fact, Policy, append_line, read_lines
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
 from tn_assist.queue import drop_outbox_for, pending_count
 from tn_assist.remember import save_note
 from tn_assist.room import room_lines
-from tn_assist.sanitize import clean_fact_value
+from tn_assist.sanitize import clean_fact_value, clean_summary
 from tn_assist.sources import (
     NeedsConfirmation,
     SourceClass,
@@ -57,7 +60,6 @@ from tn_assist.sources import (
     WriteToolError,
 )
 from tn_assist.state import (
-    ContactRecord,
     ContactState,
     load_state,
     mark_takeover,
@@ -75,8 +77,7 @@ _DISPLAY = {
     "status": ("status", "status"),
     "queue": ("fila", "queue"),
     "send": ("enviar", "send"),
-    "digest": ("resumo", "digest"),
-    "resume": ("retomar", "resume"),
+    "resume": ("devolver", "handback"),
     "takeover": ("assumir", "takeover"),
     "contact": ("cliente", "contact"),
     "thread": ("conversa", "thread"),
@@ -90,12 +91,19 @@ _DISPLAY = {
     "save": ("gravar", "save"),
     "sources": ("fontes", "sources"),
     "pause": ("pausar", "pause"),
+    "activate": ("ativar", "unpause"),
     "forget": ("esquecer", "forget"),
     "mode": ("modo", "mode"),
     "policy": ("politica", "policy"),
     "lang": ("idioma", "lang"),
 }
-_HELP_ORDER = list(_DISPLAY)
+_HELP_ORDER = [name for name in _DISPLAY if name != "policy"]  # internal numbers stay unadvertised
+#: What /ajuda shows; "/ajuda tudo" shows the rest.
+_DAILY = ("queue", "resume", "takeover", "send", "status", "pause", "activate", "teach")
+# what may be the rest of a list rather than an instruction: a number, a sign or a joining word
+_GOES_ON = re.compile(r"[+(]?\d|[,;&+/|-]|(?:e|and|ou|or|tambem|also|mais|plus)(?!\w)")
+MIN_NUMBER_PIECE = 8  # fewer digits than this are not a way to name a customer
+PUBLISH_BY_ITSELF = timedelta(minutes=10)  # a bare /publico only right after /pronto
 _LIST_SPLIT = re.compile(r"[,;]|(?<!\S)(?:e|and)(?!\S)", re.IGNORECASE)
 _TARGET = re.compile(r"\+?[0-9().-]+")
 _EVERYONE = {"todos", "tudo", "all"}
@@ -127,6 +135,8 @@ _CLASS_WORDS = {
 class CommandResult:
     text: str
     actions: list[Action] = field(default_factory=list)
+    #: The one conversation this answer offers to hand back (delivery adds the button).
+    resume: str | None = None
 
 
 def _lang(ws: Workspace) -> Literal["pt", "en"]:
@@ -164,6 +174,9 @@ def _find(ws: Workspace, query: str) -> list[ContactKey]:
     folded = _fold(query)
     if len(folded) < 2:
         return []
+    digits = re.sub(r"[ +().-]", "", folded)
+    if digits.isdigit() and len(digits) < MIN_NUMBER_PIECE:
+        return []  # a few digits are not a number: they must not pick whoever holds them
     return [
         k
         for k in contact_keys(ws)
@@ -178,14 +191,88 @@ def _snapshot_path(ws: Workspace) -> Path:
     return ws.path("queue-view.json")
 
 
-def single_target(ws: Workspace, cmd: Command) -> ContactKey | None:
-    """The one customer a command points at now; ``None`` for everyone, several, none or unsure."""
-    if not cmd.args or _fold(cmd.args[0]).rstrip(".") in _EVERYONE:
+def exact_command(ws: Workspace, cmd: Command) -> tuple[ContactKey, str] | None:
+    """The one customer a command points at now and the command pinned to that number, words
+    included; ``None`` for everyone, several, none or unsure."""
+    if not cmd.args or _is_everyone(cmd.args[0]):
         return None
-    targets = _targets(ws, cmd.tail)
-    if len(targets) != 1:
+    whom, guidance, unclear = cmd.tail, "", ""
+    if cmd.name == "resume":
+        whom, guidance, unclear = _split_guidance(ws, cmd.tail)
+    targets = _targets(ws, whom)
+    if unclear or len(targets) != 1:
         return None
-    return _resolve(ws, targets[0])[0]
+    key = _resolve(ws, targets[0])[0]
+    if key is None:
+        return None
+    exact = f"{cmd.raw.split()[0]} {key}"
+    return key, f"{exact}: {guidance}" if guidance else exact
+
+
+def _is_everyone(word: str) -> bool:
+    return _fold(word).rstrip(".,:") in _EVERYONE
+
+
+def _points_at(ws: Workspace, text: str) -> bool:
+    """Whether ``text`` is nothing but customers: numbers, positions or a name."""
+    text = text.strip().rstrip(".")
+    return bool(text) and (_is_list(ws, text) or bool(_find(ws, text)))
+
+
+def _is_list(ws: Workspace, text: str) -> bool:
+    if _known(ws, text) is not None:
+        return True
+    parts = [part.strip() for part in _LIST_SPLIT.split(text.rstrip(".")) if part.strip()]
+    return bool(parts) and all(
+        _known(ws, part) is not None or all(_TARGET.fullmatch(word) for word in part.split())
+        for part in parts
+    )
+
+
+def _leading_target(ws: Workspace, text: str) -> tuple[str, str]:
+    """One number, however it is written, or one queue position at the start of ``text``."""
+    words = text.split()
+    for end in range(len(words), 0, -1):
+        whom = " ".join(words[:end]).rstrip(",;:")
+        if _known(ws, whom) is not None:
+            return whom, " ".join(words[end:])
+    first = words[0].rstrip(",;:") if words else ""
+    if first.isdigit() and len(first) <= 3:
+        return first, " ".join(words[1:])
+    return text, ""
+
+
+def _split_guidance(ws: Workspace, tail: str) -> tuple[str, str, str]:
+    """``(whom, what to do, why it cannot be read)``. The words come after ":", or after one
+    number or queue position on the same line or on the next. When in doubt nothing is done: a
+    mistake here would reach the wrong customer."""
+    text = _clean_pasted(tail)
+    colon = re.match(r"^([^:\n]+):(?!/)\s*(.*)$", text, re.DOTALL)
+    if colon and _points_at(ws, colon.group(1)):
+        whom, words = colon.group(1), colon.group(2).strip()
+        explicit = True
+    else:
+        explicit = False
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if len(lines) > 1 and _points_at(ws, lines[0]) and _points_at(ws, lines[1]):
+            if all(_points_at(ws, line) for line in lines):
+                return ", ".join(line.rstrip(",;") for line in lines), "", ""
+            return lines[0], " ".join(lines[1:]), "guidance_one"
+        if len(lines) > 1 and _points_at(ws, lines[0]):
+            whom, words = lines[0], "\n".join(lines[1:])
+        elif _is_list(ws, text):
+            return text, "", ""
+        else:
+            whom, words = _leading_target(ws, text)
+    if not words:
+        return whom.strip(), "", ""
+    if not explicit and _GOES_ON.match(_fold(words)):
+        return whom, words, "guidance_colon"
+    if len(_targets(ws, whom)) != 1 or _is_everyone(whom):
+        return whom, words, "guidance_one"
+    if len(words) > GUIDANCE_MAX:
+        return whom, words, "guidance_long"
+    return whom.strip(), clean_summary(words, GUIDANCE_MAX), ""
 
 
 def _resolve(ws: Workspace, arg: str) -> tuple[ContactKey | None, str | None]:
@@ -260,16 +347,17 @@ def _problem(ws: Workspace, code: str) -> CommandResult:
 # --- the commands -----------------------------------------------------------------------
 
 
-def _help(ws: Workspace, role: Role) -> str:
+def _help_lines(ws: Workspace, role: Role, names: Sequence[str]) -> list[str]:
     lang = _lang(ws)
-    idx = 0 if lang == "pt" else 1
+    return [t(f"help_{name}", lang) for name in names if role in AUTHORIZATION.get(name, ())]
+
+
+def _help(ws: Workspace, role: Role, *, everything: bool = False) -> str:
+    lang = _lang(ws)
     lines = [t("help_header", lang)]
-    lines += [
-        t(f"help_{name}", lang)
-        for name in _HELP_ORDER
-        if role in AUTHORIZATION.get(name, frozenset())
-    ]
-    del idx
+    lines += _help_lines(ws, role, _HELP_ORDER if everything else _DAILY)
+    if not everything:
+        lines.append(t("help_more", lang))
     return "\n".join(lines)
 
 
@@ -280,9 +368,13 @@ def _status(ws: Workspace, role: Role, now: datetime) -> str:
     last = local_minute(str(stamp), lang) if stamp else t("status_never", lang)
     config = load_config(ws)
     mode = t("mode_auto" if config.get("mode") == "auto" else "mode_assist", lang)
+    keys = contact_keys(ws)
+    asked_to_stop = sum(load_state(ws, k).state is ContactState.DO_NOT_CONTACT for k in keys)
     text = t(
         "status_text",
         lang,
+        total=str(len(keys)),
+        dnc=str(asked_to_stop),
         last=str(last),
         backlog=str(pending_count(ws)),
         waiting=str(len(queue_entries(ws))),
@@ -295,6 +387,13 @@ def _status(ws: Workspace, role: Role, now: datetime) -> str:
         text += "\n" + t("status_connected_admin", lang)
     room = room_lines(ws, now)
     return "\n".join([text, *room])
+
+
+def _queue_result(ws: Workspace, role: Role) -> CommandResult:
+    """The queue as text; with exactly one person waiting, also the way to hand them back."""
+    text = _queue(ws, role)
+    entries = queue_entries(ws)
+    return CommandResult(text, resume=entries[0].contact if len(entries) == 1 else None)
 
 
 def _queue(ws: Workspace, role: Role) -> str:
@@ -430,14 +529,20 @@ def _resume(
     ws: Workspace, cmd: Command, role: Role, actor: str, now: datetime, confirmed: bool
 ) -> CommandResult:
     lang = _lang(ws)
-    if cmd.args and _fold(cmd.args[0]).rstrip(".") in _EVERYONE:
+    if cmd.args and _is_everyone(cmd.args[0]):
         if role != "admin":
             return CommandResult(t("resume_all_admin_only", lang))
         if len(cmd.args) > 1:
             # "everyone except 2" must never resume number 2
             return CommandResult(t("resume_all_extra", lang))
         return _resume_all(ws, actor, now)
-    targets = _targets(ws, cmd.tail)
+    whom, guidance, unclear = _split_guidance(ws, cmd.tail)
+    if unclear:
+        number = whom.strip() if unclear == "guidance_colon" else ""
+        return CommandResult(t(unclear, lang, number=number, limit=str(GUIDANCE_MAX)))
+    if guidance and cmd.cut:
+        return CommandResult(t("message_cut", lang))
+    targets = _targets(ws, whom)
     keys: list[ContactKey] = []
     if not targets:
         entries = queue_entries(ws)
@@ -454,6 +559,8 @@ def _resume(
             if len(targets) > 1:
                 note = t("resume_nothing_changed", lang, target=target)
                 return CommandResult(f"{note}\n{result.text}")
+            if len(cmd.args) > 1:
+                return CommandResult(f"{result.text}\n{t('guidance_hint', lang)}")
             return result
         if found not in keys:
             keys.append(found)
@@ -465,7 +572,8 @@ def _resume(
         return CommandResult(t("dnc_admin_only", lang, name=_name(ws, key)))
     if opted_out and not confirmed:
         # the code is for THIS customer: a queue position could point at someone else by then
-        bound = parse_command(f"/retomar {key}") or cmd
+        pinned = f"/devolver {key}: {guidance}" if guidance else f"/devolver {key}"
+        bound = parse_command(pinned) or cmd
         code = issue_confirmation(ws, actor, bound, now)
         return CommandResult(
             t("confirm_resume", lang, name=_name(ws, key), number=str(key), code=code)
@@ -476,15 +584,19 @@ def _resume(
         )
     except OptedOut:
         return CommandResult(t("dnc_admin_only", lang, name=_name(ws, key)))
+    keep(ws, key, guidance, by=actor, now=now)
     lines = [t("resume_done", lang, name=_name(ws, key))]
     if load_config(ws).get("paused"):
         lines.append(t("resume_still_paused", lang))
     count = unanswered(ws, key)
     if answering:
-        lines.append(t("answering_left", lang))
-    elif count:
-        lines.append(t("unanswered_count", lang, count=str(count)))
-        lines.append(t("unanswered_hint", lang, number=str(key)))
+        lines.append(t("guidance_now" if guidance else "answering_left", lang))
+    else:
+        if count:
+            lines.append(t("unanswered_count", lang, count=str(count)))
+            lines.append(t("unanswered_hint", lang, number=str(key)))
+        if guidance:
+            lines.append(t("guidance_next", lang))
     return CommandResult("\n".join(lines))
 
 
@@ -492,13 +604,14 @@ def _takeover(ws: Workspace, cmd: Command, now: datetime) -> CommandResult:
     lang = _lang(ws)
     if not cmd.args:
         return CommandResult(t("usage", lang))
-    key, problem = _resolve(ws, cmd.args[0])
+    key, problem = _resolve(ws, cmd.tail)
     if key is None:
         return _problem(ws, problem or "not_found")
     mark_takeover(ws, key, utc_iso(now))
     drop_drafts_for(ws, str(key))
     drop_outbox_for(ws, str(key))  # a person speaks now: nothing the assistant queued goes out
-    return CommandResult(t("takeover_done", lang, name=_name(ws, key), number=str(key)))
+    text = t("takeover_done", lang, name=_name(ws, key), number=str(key))
+    return CommandResult(text, resume=str(key))
 
 
 def _send(ws: Workspace, cmd: Command, role: Role, now: datetime) -> CommandResult:
@@ -516,6 +629,8 @@ def _send(ws: Workspace, cmd: Command, role: Role, now: datetime) -> CommandResu
     if load_config(ws).get("paused") and role != "admin":
         return CommandResult(t("paused_admin_only", lang))
     replacement = cmd.rest.strip()
+    if replacement and cmd.cut:
+        return CommandResult(t("message_cut", lang))
     if draft.get("blocked") and not replacement:
         return CommandResult(t("send_blocked", lang, n=str(number)))
     if draft.get("closes") and draft.get("after") != last_customer_message(ws, target):
@@ -558,12 +673,9 @@ def _contact_card(ws: Workspace, cmd: Command) -> CommandResult:
     lang = _lang(ws)
     if not cmd.tail:
         return CommandResult(t("usage", lang))
-    found = _find(ws, cmd.tail)
-    if not found:
-        return CommandResult(t("not_found", lang))
-    if len(found) > 1:
-        return CommandResult(t("ambiguous", lang, names=", ".join(_name(ws, k) for k in found[:5])))
-    key = found[0]
+    key, problem = _resolve(ws, cmd.tail)
+    if key is None:
+        return _problem(ws, problem or "not_found")
     record = load_state(ws, key)
     card = Card.load(ws, key)
     lines = [
@@ -587,13 +699,13 @@ def _thread(ws: Workspace, cmd: Command) -> CommandResult:
     lang = _lang(ws)
     if not cmd.args:
         return CommandResult(t("usage", lang))
-    found = _find(ws, cmd.args[0])
-    if len(found) != 1:
-        return CommandResult(t("not_found", lang))
+    key, problem = _resolve(ws, cmd.args[0])
+    if key is None:
+        return _problem(ws, problem or "not_found")
     count = 10
     if len(cmd.args) > 1 and cmd.args[1].isdigit():
         count = max(1, min(30, int(cmd.args[1])))
-    lines = [ln for ln in read_lines(ws, found[0]) if ln.kind == "message"][-count:]
+    lines = [ln for ln in read_lines(ws, key) if ln.kind == "message"][-count:]
     if not lines:
         return CommandResult(t("thread_empty", lang))
     return CommandResult(
@@ -605,10 +717,11 @@ def _note(ws: Workspace, cmd: Command, role: Role, now: datetime) -> CommandResu
     lang = _lang(ws)
     if len(cmd.args) < 2:
         return CommandResult(t("usage", lang))
-    found = _find(ws, cmd.args[0])
-    if len(found) != 1:
-        return CommandResult(t("not_found", lang))
-    key = found[0]
+    if cmd.cut:
+        return CommandResult(t("message_cut", lang))
+    key, problem = _resolve(ws, cmd.args[0])
+    if key is None:
+        return _problem(ws, problem or "not_found")
     card = Card.load(ws, key)
     taken = [int(fact.key[5:]) for fact in card.facts() if re.fullmatch(r"note_\d+", fact.key)]
     number = 1 + max(taken, default=0)  # never reuse a number a trimmed note once had
@@ -686,7 +799,9 @@ def _admin_remove(
 
 def _slug(topic: str) -> str:
     folded = re.sub(r"[^a-z0-9]+", "-", _fold(topic)).strip("-")
-    return folded[:40] or "assunto"
+    slug = folded[:40]
+    # "index" would be the index itself on a disk that does not tell the cases apart
+    return "assunto-index" if slug == "index" else slug or "assunto"
 
 
 def _capture_path(ws: Workspace) -> Path:
@@ -721,11 +836,27 @@ def _teach(ws: Workspace, cmd: Command, actor: str, now: datetime) -> CommandRes
     lang = _lang(ws)
     if not cmd.tail:
         return CommandResult(t("usage", lang))
+    left = _keep_unfinished(ws)
     write_json_atomic(
         _capture_path(ws),
         {"actor": actor, "topic": cmd.tail, "slug": _slug(cmd.tail), "started_at": utc_iso(now)},
     )
-    return CommandResult(t("teach_started", lang, topic=cmd.tail))
+    answer = t("teach_started", lang, topic=cmd.tail)
+    return CommandResult("\n".join([answer, *(t("teach_left_open", lang, path=p) for p in left)]))
+
+
+def _keep_unfinished(ws: Workspace) -> list[str]:
+    """What was said and never finished with /pronto is the team's: it must not come out later
+    with something else."""
+    kept = []
+    for inbox in sorted(ws.path("knowledge", "internal", "_inbox", "x").parent.glob("*.md")):
+        if not inbox.read_text(encoding="utf-8").strip():
+            inbox.unlink()
+            continue
+        slug = _subject(ws, inbox.stem) or inbox.stem
+        keep_for_the_team(ws, slug, inbox, titled=False)
+        kept.append(f"internal/{slug}.md")
+    return kept
 
 
 def capture_text(ws: Workspace, actor: str, text: str, now: datetime) -> CommandResult | None:
@@ -742,84 +873,277 @@ def capture_text(ws: Workspace, actor: str, text: str, now: datetime) -> Command
     return CommandResult(t("teach_got", _lang(ws)))
 
 
-def _done(ws: Workspace) -> CommandResult:
+def _pending_path(ws: Workspace, slug: str) -> Path:
+    """What was taught about a subject customers already hear, until someone says who it is for."""
+    return ws.path("knowledge", "internal", "_pending", f"{slug}.md")
+
+
+def _dated_lines(body: str, now: datetime) -> str:
+    """Added lines carry the day: where they differ from what was there, the newest is followed."""
+    day = now.astimezone().date().isoformat()
+    spoken = (line.strip().removeprefix("- ").strip() for line in body.splitlines())
+    return "".join(f"- ({day}) {line}\n" for line in spoken if line)
+
+
+def _append(path: Path, lines: str, heading: str) -> None:
+    before = path.read_text(encoding="utf-8").rstrip("\n") if path.is_file() else heading
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.write_text(f"{before}\n{lines}" if before else lines, encoding="utf-8")
+
+
+def _added_lines(path: Path) -> str:
+    return "".join(
+        f"{line}\n"
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("# ")
+    )
+
+
+def _done(ws: Workspace, actor: str, now: datetime) -> CommandResult:
     lang = _lang(ws)
     data = read_json(_capture_path(ws), {})
     if not isinstance(data, dict) or "slug" not in data or data.get("finished"):
         return CommandResult(t("teach_none", lang))
-    slug = data["slug"]
+    slug = str(data["slug"])
+    topic = str(data["topic"])
     inbox = ws.path("knowledge", "internal", "_inbox", f"{slug}.md")
-    target = ws.path("knowledge", "internal", f"{slug}.md")
     body = inbox.read_text(encoding="utf-8") if inbox.exists() else ""
-    target.write_text(f"# {data['topic']}\n\n{body}", encoding="utf-8")
-    if inbox.exists():
-        inbox.unlink()
-    first = (body.strip().splitlines() or [data["topic"]])[0][:60]
-    _set_index_entry(ws, None, f"internal/{slug}.md", f"{data['topic']}: {first}")
-    data.update(finished=True, last=slug)
+    inbox.unlink(missing_ok=True)
+    data.update(finished=True)
+    if not body.strip():
+        write_json_atomic(_capture_path(ws), data)  # closed: later messages are not captured
+        return CommandResult(t("teach_nothing", lang))
+    slug = _subject(ws, slug) or slug  # a file written with capitals is the same subject
+    internal = ws.path("knowledge", "internal", f"{slug}.md")
+    public = ws.path("knowledge", f"{slug}.md")
+    pending = _pending_path(ws, slug)
+    hidden = _hidden_path(ws, slug)
+    kind = "addition" if any(p.exists() for p in (public, internal, pending, hidden)) else "new"
+    if kind == "new":
+        filed = f"# {topic}\n\n{body}"
+        internal.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        internal.write_text(filed, encoding="utf-8")
+        _set_index_entry(ws, None, f"internal/{slug}.md", f"{topic}: {_first_line(body)}")
+        answer = t("teach_filed", lang, path=f"internal/{slug}.md")
+    else:
+        old = ""
+        if pending.is_file():  # nobody said who it was for: it is the team's
+            keep_for_the_team(ws, slug, pending)
+            old = "\n" + t("teach_old_filed", lang, path=f"internal/{slug}.md")
+        filed = f"# {topic}\n{_dated_lines(body, now)}"
+        _append(pending, filed, "")
+        if public.exists():
+            answer = t("teach_added_public", lang, path=f"{slug}.md") + old
+        else:
+            where = f"internal/{slug}.md" if internal.exists() else f"internal/_hidden/{slug}.md"
+            answer = t("teach_added_internal", lang, path=where) + old
+    data.update(last=slug, by=actor, done_at=utc_iso(now), kind=kind, filed=filed)
     write_json_atomic(_capture_path(ws), data)
-    return CommandResult(t("teach_filed", lang, path=f"internal/{slug}.md"))
+    return CommandResult(answer)
 
 
-def _publish(ws: Workspace, *, public: bool) -> CommandResult:
+def _first_line(text: str) -> str:
+    return (text.strip().splitlines() or [""])[0][:60]
+
+
+def _hidden_path(ws: Workspace, slug: str) -> Path:
+    """What customers used to hear. Kept apart from the team's notes, so that bringing it back
+    can never bring them along."""
+    return ws.path("knowledge", "internal", "_hidden", f"{slug}.md")
+
+
+def _described(ws: Workspace, *paths: str) -> str | None:
+    for path in paths:
+        for line in _index_lines(ws):
+            if line.startswith(f"- {path}: "):
+                return line[len(f"- {path}: ") :]
+    return None
+
+
+def _subject(ws: Workspace, name: str) -> str | None:
+    """The exact subject a person named, spelled as its file is: never a piece of one. The names
+    come from the folders, because a disk that does not tell capitals apart would accept any."""
+    typed = re.sub(r"(?i)\.md$", "", name.strip().removeprefix("internal/"))
+    folders = (ws.path("knowledge", "internal", "x").parent, ws.path("knowledge", "x").parent)
+    kept = (_pending_path(ws, "x").parent, _hidden_path(ws, "x").parent)
+    stems = {
+        path.stem
+        for folder in (*folders, *kept)
+        for path in folder.glob("*.md")
+        if path.stem.casefold() != "index"
+    }
+    for wanted in (typed, _slug(typed)):
+        if wanted in stems:
+            return wanted
+        alike = [stem for stem in stems if stem.casefold() == wanted.casefold()]
+        if len(alike) == 1:
+            return alike[0]
+    return None
+
+
+def _publish(
+    ws: Workspace, cmd: Command, actor: str, now: datetime, *, public: bool
+) -> CommandResult:
     lang = _lang(ws)
     data = read_json(_capture_path(ws), {})
-    slug = data.get("last") if isinstance(data, dict) else None
-    if not slug:
-        return CommandResult(t("teach_none", lang))
-    internal_path = ws.path("knowledge", "internal", f"{slug}.md")
-    public_path = ws.path("knowledge", f"{slug}.md")
-    description = next(
-        (
-            ln[len(f"- internal/{slug}.md: ") :]
-            for ln in _index_lines(ws)
-            if ln.startswith(f"- internal/{slug}.md:")
-        ),
-        next(
-            (ln.split(": ", 1)[1] for ln in _index_lines(ws) if ln.startswith(f"- {slug}.md:")),
-            slug,
-        ),
-    )
-    if public and internal_path.exists():
-        shutil.move(str(internal_path), str(public_path))
-        _set_index_entry(ws, f"internal/{slug}.md", f"{slug}.md", description)
-        return CommandResult(t("teach_public", lang, path=f"{slug}.md"))
-    if not public and public_path.exists():
-        shutil.move(str(public_path), str(internal_path))
-        _set_index_entry(ws, f"{slug}.md", f"internal/{slug}.md", description)
+    data = data if isinstance(data, dict) else {}
+    if cmd.tail:
+        slug = _subject(ws, cmd.tail)
+        if slug is None:
+            return CommandResult(t("kb_missing", lang))
+    else:
+        slug = data.get("last")
+        if not slug:
+            return CommandResult(t("teach_none", lang))
+        done_at = data.get("done_at")
+        fresh = bool(done_at) and now - parse_iso(str(done_at)) <= PUBLISH_BY_ITSELF
+        # making something public by surprise cannot be taken back; hiding it can
+        if public and not (fresh and data.get("by") == actor):
+            return CommandResult(t("teach_name_it", lang, name=str(slug)))
+    internal = ws.path("knowledge", "internal", f"{slug}.md")
+    shared = ws.path("knowledge", f"{slug}.md")
+    pending = _pending_path(ws, slug)
+    hidden = _hidden_path(ws, slug)
+    if public:
+        added = not cmd.tail and data.get("kind") == "addition"
+        if not cmd.tail:
+            source = pending if added else internal
+            if data.get("published") and shared.is_file() and not pending.is_file():
+                return CommandResult(t("teach_public", lang, path=f"{slug}.md"))  # sent twice
+            if added and not source.is_file():
+                return CommandResult(t("teach_name_it", lang, name=slug))
+            if source.is_file() and source.read_text(encoding="utf-8") != data.get("filed"):
+                # something else was written there since: it was not what the person just said
+                return CommandResult(t("teach_changed", lang, name=slug))
+        # hidden text comes back only by itself: never along with, or on top of, newer text
+        restored = hidden.is_file() and not pending.is_file() and not shared.is_file()
+        old = ""
+        if restored:
+            _restore(ws, slug, hidden, shared)
+        elif hidden.is_file() and pending.is_file():  # replaced: it stays with the team
+            keep_for_the_team(ws, slug, hidden)
+            old = " " + t("teach_old_hidden", lang, path=f"internal/{slug}.md")
+        if pending.is_file():
+            lines = _added_lines(pending)
+            if shared.is_file():
+                _append(shared, lines, "")
+            else:
+                shutil.move(str(pending), str(shared))
+                # described by what is published, never by what stayed with the team
+                said = re.sub(r"^- \(\d{4}-\d{2}-\d{2}\) ", "", _first_line(lines))
+                _set_index_entry(ws, None, f"{slug}.md", f"{slug}: {said}")
+            pending.unlink(missing_ok=True)
+        elif internal.is_file() and not restored:
+            if shared.is_file():
+                # a note kept for the team beside a public subject is never published by name
+                return CommandResult(t("teach_both", lang, path=f"{slug}.md"))
+            description = _described(ws, f"internal/{slug}.md") or slug
+            shutil.move(str(internal), str(shared))
+            _set_index_entry(ws, f"internal/{slug}.md", f"{slug}.md", description)
+        elif not shared.is_file():
+            return CommandResult(t("teach_none", lang))
+        if slug == data.get("last"):
+            write_json_atomic(_capture_path(ws), {**data, "published": True})
+        return CommandResult(t("teach_public", lang, path=f"{slug}.md") + old)
+    added = pending.is_file()
+    if added:
+        keep_for_the_team(ws, slug, pending)
+    if shared.is_file():
+        if added and not cmd.tail:
+            return CommandResult(t("teach_addition_internal", lang, path=f"{slug}.md", name=slug))
+        replaced = hidden.is_file()
+        _hide(ws, slug, shared, hidden)
+        answer = t("teach_hidden", lang, name=slug)
+        if replaced:
+            answer += " " + t("teach_old_hidden", lang, path=f"internal/{slug}.md")
+        return CommandResult(answer)
+    if hidden.is_file() and not added:
+        return CommandResult(t("teach_hidden", lang, name=slug))
     return CommandResult(t("teach_internal", lang, path=f"internal/{slug}.md"))
+
+
+def _hide(ws: Workspace, slug: str, shared: Path, hidden: Path) -> None:
+    description = _described(ws, f"{slug}.md") or slug
+    if hidden.is_file():  # what was hidden before has since been replaced: it is the team's
+        keep_for_the_team(ws, slug, hidden)
+    hidden.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    shutil.move(str(shared), str(hidden))
+    _set_index_entry(ws, f"{slug}.md", f"internal/_hidden/{slug}.md", description)
+
+
+def _restore(ws: Workspace, slug: str, hidden: Path, shared: Path) -> None:
+    listed = f"internal/_hidden/{slug}.md"
+    description = _described(ws, f"{slug}.md", listed) or slug
+    shutil.move(str(hidden), str(shared))
+    _set_index_entry(ws, listed, f"{slug}.md", description)
+
+
+def _kb_entries(ws: Workspace) -> list[tuple[str, str]]:
+    found = (re.match(r"^-\s+([\w./-]+\.md):\s*(.*)$", line) for line in _index_lines(ws))
+    return [(m.group(1), m.group(2)) for m in found if m]
+
+
+def _kb_matches(ws: Workspace, needle: str) -> list[str]:
+    """The exact file, else every file with that name, else every name holding the piece."""
+    needle = _fold(needle)
+    paths = [path for path, _ in _kb_entries(ws)]
+    exact = [p for p in paths if _fold(p) == needle]
+    if exact:
+        return exact
+    names = {
+        p: _fold(p.removeprefix("internal/").removeprefix("_hidden/").removesuffix(".md"))
+        for p in paths
+    }
+    return [p for p in paths if names[p] == needle] or [p for p in paths if needle in names[p]]
+
+
+def _addition_goes_with(ws: Workspace, path: str) -> bool:
+    """Deleting the team's file of a subject that is not public also deletes what waits."""
+    slug = path.removeprefix("internal/").removesuffix(".md")
+    return (
+        path == f"internal/{slug}.md"
+        and _pending_path(ws, slug).is_file()
+        and not ws.path("knowledge", f"{slug}.md").exists()
+    )
 
 
 def _kb(ws: Workspace, cmd: Command, confirmed: bool) -> CommandResult:
     lang = _lang(ws)
-    entries = []
-    for line in _index_lines(ws):
-        match = re.match(r"^-\s+([\w./-]+\.md):\s*(.*)$", line)
-        if match:
-            entries.append((match.group(1), match.group(2)))
     args = list(cmd.args)
     removing = bool(args) and _fold(args[0]) in _REMOVE_WORDS
     if removing:
         args = args[1:]
     if not args:
         lines = [t("kb_header", lang)]
-        for path, description in entries:
+        for path, description in _kb_entries(ws):
             visibility = t("kb_internal" if path.startswith("internal/") else "kb_public", lang)
             lines.append(
                 t("kb_line", lang, path=path, visibility=visibility, description=description)
             )
         return CommandResult("\n".join(lines))
-    needle = _fold(" ".join(args))
-    match_path = next((p for p, _ in entries if needle in _fold(p)), None)
-    if match_path is None:
+    matches = _kb_matches(ws, " ".join(args))
+    if not matches:
         return CommandResult(t("kb_missing", lang))
+    if len(matches) > 1:
+        return CommandResult(t("kb_several", lang, paths=", ".join(matches)))
+    path = matches[0]
     if removing:
-        target = ws.path("knowledge", match_path)
-        if target.exists():
-            target.unlink()
-        _write_index(ws, [ln for ln in _index_lines(ws) if not ln.startswith(f"- {match_path}:")])
-        return CommandResult(t("kb_removed", lang, path=match_path))
-    return CommandResult(ws.path("knowledge", match_path).read_text(encoding="utf-8")[:800])
+        answer = t("kb_removed", lang, path=path)
+        slug = path.removeprefix("internal/").removesuffix(".md")
+        pending = _pending_path(ws, slug)
+        goes_with_it = _addition_goes_with(ws, path)
+        ws.path("knowledge", path).unlink(missing_ok=True)
+        _write_index(ws, [ln for ln in _index_lines(ws) if not ln.startswith(f"- {path}:")])
+        if goes_with_it:
+            pending.unlink()
+        elif pending.is_file() and not path.startswith("internal/"):
+            keep_for_the_team(ws, slug, pending)
+            answer += " " + t("kb_kept_addition", lang, path=f"internal/{slug}.md")
+        return CommandResult(answer)
+    listed = ws.path("knowledge", path)
+    if not listed.is_file():
+        return CommandResult(t("kb_missing", lang))
+    return CommandResult(listed.read_text(encoding="utf-8")[:800])
 
 
 def _sources(
@@ -866,19 +1190,30 @@ def _sources(
 
 def _pause(ws: Workspace, cmd: Command, now: datetime) -> CommandResult:
     lang = _lang(ws)
-    if not cmd.args:
+    if not cmd.args or (len(cmd.args) == 1 and _is_everyone(cmd.args[0])):
         config = load_config(ws)
         config["paused"] = True
         save_config(ws, config)
         return CommandResult(t("paused_all", lang))
-    found = _find(ws, cmd.args[0])
-    if len(found) != 1:
-        return CommandResult(t("not_found", lang))
-    key = found[0]
+    key, problem = _resolve(ws, cmd.tail)
+    if key is None:
+        return _problem(ws, problem or "not_found")
     pause_unless_opted_out(ws, key, reason="paused_by_admin", at=utc_iso(now))
     drop_drafts_for(ws, str(key))
     drop_outbox_for(ws, str(key))
-    return CommandResult(t("paused_one", lang, name=_name(ws, key), number=str(key)))
+    text = t("paused_one", lang, name=_name(ws, key), number=str(key))
+    return CommandResult(text, resume=str(key))
+
+
+def _activate(ws: Workspace) -> CommandResult:
+    """Lift the general pause and nothing else: a stopped conversation stays as it is."""
+    lang = _lang(ws)
+    config = load_config(ws)
+    if not config.get("paused"):
+        return CommandResult(t("not_paused", lang))
+    config["paused"] = False
+    save_config(ws, config)
+    return CommandResult(f"{t('resume_all_unpaused', lang)} {t('resume_all_next', lang)}")
 
 
 def _erase_from(root: Path, key: ContactKey) -> None:
@@ -1009,30 +1344,6 @@ def _policy(ws: Workspace) -> CommandResult:
     )
 
 
-def _digest(ws: Workspace, now: datetime) -> CommandResult:
-    states: dict[str, int] = {"active": 0, "handoff": 0, "paused": 0, "do_not_contact": 0}
-    today = 0
-    prefix = utc_iso(now)[:10]
-    keys = contact_keys(ws)
-    for key in keys:
-        record: ContactRecord = load_state(ws, key)
-        states[record.state.value] += 1
-        today += sum(1 for ln in read_lines(ws, key) if ln.at.startswith(prefix))
-    return CommandResult(
-        t(
-            "digest_text",
-            _lang(ws),
-            total=str(len(keys)),
-            active=str(states["active"]),
-            handoff=str(states["handoff"]),
-            paused=str(states["paused"]),
-            dnc=str(states["do_not_contact"]),
-            today=str(today),
-            drafts=str(len(list_drafts(ws))),
-        )
-    )
-
-
 # --- entry point ------------------------------------------------------------------------
 
 
@@ -1043,6 +1354,33 @@ def _refusal(ws: Workspace, role: Role) -> CommandResult:
         if role in AUTHORIZATION.get(name, frozenset())
     )
     return CommandResult(t("refused_admin_only", _lang(ws), allowed=allowed))
+
+
+def _ask_confirmation(ws: Workspace, cmd: Command, actor: str, now: datetime) -> CommandResult:
+    """Say what is about to be deleted, and bind the code to exactly that."""
+    lang = _lang(ws)
+    if cmd.name == "kb":
+        args = [a for a in cmd.args[1:]]
+        if not args:
+            return CommandResult(t("usage", lang))
+        matches = _kb_matches(ws, " ".join(args))
+        if len(matches) != 1:
+            return _kb(ws, cmd, False) if matches else CommandResult(t("kb_missing", lang))
+        pinned = parse_command(f"/conhecimento remover {matches[0]}") or cmd
+        code = issue_confirmation(ws, actor, pinned, now)
+        key_name = "confirm_kb_addition" if _addition_goes_with(ws, matches[0]) else "confirm_kb"
+        return CommandResult(t(key_name, lang, path=matches[0], code=code))
+    if not cmd.args:
+        return CommandResult(t("usage", lang))
+    try:
+        key = ContactKey.parse(cmd.args[0])
+    except InvalidContactKey:
+        return CommandResult(t("invalid_number", lang))
+    name = _name(ws, key) if (ws.root / "contacts" / str(key)).is_dir() else str(key)
+    who = str(key) if name == str(key) else f"{name} ({key})"
+    code = issue_confirmation(ws, actor, cmd, now)
+    text = "confirm_forget" if cmd.name == "forget" else "confirm_admin_remove"
+    return CommandResult(t(text, lang, who=who, code=code))
 
 
 def run_command(
@@ -1064,17 +1402,17 @@ def run_command(
             return CommandResult(t("confirm_invalid", lang))
         return run_command(ws, role, actor, pending, now, message_id=message_id, confirmed=True)
     if needs_confirmation(cmd) and not confirmed:
-        return CommandResult(t("confirm_ask", lang, code=issue_confirmation(ws, actor, cmd, now)))
+        return _ask_confirmation(ws, cmd, actor, now)
+    everything = bool(cmd.args) and _fold(cmd.args[0]) in ("tudo", "all")
     handlers = {
-        "help": lambda: CommandResult(_help(ws, role)),
+        "help": lambda: CommandResult(_help(ws, role, everything=everything)),
         "status": lambda: CommandResult(_status(ws, role, now)),
-        "queue": lambda: CommandResult(_queue(ws, role)),
-        "digest": lambda: _digest(ws, now),
+        "queue": lambda: _queue_result(ws, role),
         "admins": lambda: _admins(ws),
         "policy": lambda: _policy(ws),
-        "done": lambda: _done(ws),
-        "public": lambda: _publish(ws, public=True),
-        "internal": lambda: _publish(ws, public=False),
+        "done": lambda: _done(ws, actor, now),
+        "public": lambda: _publish(ws, cmd, actor, now, public=True),
+        "internal": lambda: _publish(ws, cmd, actor, now, public=False),
         "resume": lambda: _resume(ws, cmd, role, actor, now, confirmed),
         "takeover": lambda: _takeover(ws, cmd, now),
         "send": lambda: _send(ws, cmd, role, now),
@@ -1089,6 +1427,7 @@ def run_command(
         "save": lambda: CommandResult(save_note(ws, cmd.args, now, lang)),
         "sources": lambda: _sources(ws, cmd, actor, now, confirmed),
         "pause": lambda: _pause(ws, cmd, now),
+        "activate": lambda: _activate(ws),
         "forget": lambda: _forget(ws, cmd, actor, now),
         "mode": lambda: _mode(ws, cmd),
         "lang": lambda: _lang_command(ws, cmd),

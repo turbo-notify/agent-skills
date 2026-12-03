@@ -156,7 +156,7 @@ def test_an_attendant_is_told_only_an_administrator_can(tmp_path: Path) -> None:
     assert '"remember"' not in harness.children[0].stdin
     assert "Não há" not in command(rig, "/ajuda", "attendant")
     assert "/gravar" not in command(rig, "/ajuda", "attendant")
-    assert "/gravar" in command(rig, "/ajuda")
+    assert "/gravar" in command(rig, "/ajuda tudo")
 
 
 def test_the_console_is_told_it_may_not_promise(tmp_path: Path) -> None:

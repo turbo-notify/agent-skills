@@ -41,7 +41,7 @@ def opt_out(ws: Workspace, number: str, name: str) -> None:
 def test_resume_all_gives_back_every_waiting_conversation(tmp_path: Path) -> None:  # AC1
     ws = setup(tmp_path)
     escalate(ws, f.ANA)
-    text = run(ws, "/retomar todos").text
+    text = run(ws, "/devolver todos").text
     assert states(ws, ANA) == [ContactState.ACTIVE]
     assert open_escalations(ws) == []
     assert "Ana Souza" in text and "pausa geral" not in text.lower()
@@ -55,7 +55,7 @@ def test_resume_all_leaves_people_and_opt_outs_alone(tmp_path: Path) -> None:  #
     customer(ws, str(CARLA), name="Carla Dias")
     run(ws, f"/pausar {CARLA}")
     opt_out(ws, str(DANIEL), "Daniel Reis")
-    text = run(ws, "/retomar todos").text
+    text = run(ws, "/devolver todos").text
     assert states(ws, ANA, BRUNO, CARLA, DANIEL) == [
         ContactState.ACTIVE,
         ContactState.PAUSED,
@@ -72,7 +72,7 @@ def test_resume_all_leaves_people_and_opt_outs_alone(tmp_path: Path) -> None:  #
 
 def test_resume_all_says_when_nobody_was_waiting(tmp_path: Path) -> None:  # AC3
     ws = setup(tmp_path)
-    text = run(ws, "/retomar todos").text
+    text = run(ws, "/devolver todos").text
     assert "Ninguém esperava uma pessoa" in text
     assert "pausa geral" not in text.lower()
 
@@ -80,7 +80,7 @@ def test_resume_all_says_when_nobody_was_waiting(tmp_path: Path) -> None:  # AC3
 def test_resume_all_says_when_it_lifted_the_global_pause(tmp_path: Path) -> None:  # AC3
     ws = setup(tmp_path)
     run(ws, "/pausar")
-    text = run(ws, "/retomar todos").text
+    text = run(ws, "/devolver todos").text
     assert load_config(ws)["paused"] is False and "pausa geral" in text.lower()
 
 
@@ -98,11 +98,11 @@ def _two_waiting(tmp_path: Path) -> Workspace:
 @pytest.mark.parametrize(
     "command",
     [
-        "/retomar 1 2",
-        "/retomar 1, 2",
-        "/retomar 1 e 2",
-        "/resume 1 and 2",
-        f"/retomar {f.ANA} {f.BRUNO}",
+        "/devolver 1 2",
+        "/devolver 1, 2",
+        "/devolver 1 e 2",
+        "/handback 1 and 2",
+        f"/devolver {f.ANA} {f.BRUNO}",
         "/encerrar 1 2",
         "/close 1 2",
     ],
@@ -116,7 +116,7 @@ def test_several_targets_are_closed_at_once(tmp_path: Path, command: str) -> Non
 
 def test_one_unknown_target_changes_nothing(tmp_path: Path) -> None:  # AC5
     ws = _two_waiting(tmp_path)
-    text = run(ws, "/retomar 1 9").text
+    text = run(ws, "/devolver 1 9").text
     assert "/fila" in text
     assert states(ws, ANA, BRUNO) == [ContactState.HANDOFF, ContactState.HANDOFF]
 
@@ -133,14 +133,14 @@ def test_one_unknown_target_changes_nothing(tmp_path: Path) -> None:  # AC5
 def test_a_pasted_number_closes_that_conversation(tmp_path: Path, typed: str) -> None:  # AC6
     ws = setup(tmp_path)
     escalate(ws, str(DANIEL))
-    run(ws, f"/retomar {typed}")
+    run(ws, f"/devolver {typed}")
     assert states(ws, DANIEL) == [ContactState.ACTIVE]
 
 
 def test_a_name_of_two_words_still_works(tmp_path: Path) -> None:  # AC6
     ws = setup(tmp_path)
     escalate(ws, f.ANA)
-    run(ws, "/retomar ana souza")
+    run(ws, "/devolver ana souza")
     assert states(ws, ANA) == [ContactState.ACTIVE]
 
 
@@ -148,16 +148,16 @@ def test_a_list_never_brings_back_someone_who_opted_out(tmp_path: Path) -> None:
     ws = setup(tmp_path)
     escalate(ws, f.ANA)
     opt_out(ws, f.BRUNO, "Bruno Lima")
-    text = run(ws, f"/retomar {f.ANA} {f.BRUNO}").text
+    text = run(ws, f"/devolver {f.ANA} {f.BRUNO}").text
     assert states(ws, ANA, BRUNO) == [ContactState.ACTIVE, ContactState.DO_NOT_CONTACT]
-    assert "Bruno Lima" in text and f"/retomar {f.BRUNO}" in text
+    assert "Bruno Lima" in text and f"/devolver {f.BRUNO}" in text
     assert "/confirmar" not in text
 
 
 # --- notices and queue ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("lang", "word"), [("pt", "/retomar"), ("en", "/resume")])
+@pytest.mark.parametrize(("lang", "word"), [("pt", "/devolver"), ("en", "/handback")])
 def test_notices_carry_the_ready_command(tmp_path: Path, lang: str, word: str) -> None:  # AC9
     ws = setup(tmp_path, lang=lang)
     e = customer(ws, f.ANA)
@@ -190,7 +190,7 @@ def test_queue_says_why_in_words_and_how_to_close(tmp_path: Path) -> None:  # AC
     text = run(ws, "/fila").text
     assert "pede desconto" in text and "uma pessoa assumiu" in text
     assert "takeover" not in text
-    assert "/retomar 1" in text and "/retomar todos" in text
+    assert "/devolver 1" in text and "/devolver todos" in text
 
 
 def test_queue_shows_the_takeover_over_an_old_escalation(tmp_path: Path) -> None:  # AC10
@@ -213,22 +213,22 @@ def test_a_suggested_command_comes_in_one_message(tmp_path: Path) -> None:  # AC
     ws = setup(tmp_path)
     escalate(ws, f.ANA)
     item = _admin_item(ws)
-    raw = json.dumps({"reply": "O da Ana parece teste.", "command": f"/retomar {f.ANA}"})
+    raw = json.dumps({"reply": "O da Ana parece teste.", "command": f"/devolver {f.ANA}"})
     actions = apply_decision_text(ws, item, raw, NOW)
     assert len(actions) == 1
     text = actions[0].text  # type: ignore[union-attr]
-    assert "O da Ana parece teste." in text and f"/retomar {f.ANA}" in text
+    assert "O da Ana parece teste." in text and f"/devolver {f.ANA}" in text
 
 
 def test_a_command_already_in_the_answer_is_not_repeated(tmp_path: Path) -> None:  # AC11
     ws = setup(tmp_path)
     escalate(ws, f.ANA)
     item = _admin_item(ws)
-    reply = f"Para encerrar, envie /retomar {f.ANA}."
-    raw = json.dumps({"reply": reply, "command": f"/retomar {f.ANA}"})
+    reply = f"Para encerrar, envie /devolver {f.ANA}."
+    raw = json.dumps({"reply": reply, "command": f"/devolver {f.ANA}"})
     actions = apply_decision_text(ws, item, raw, NOW)
     [text] = [a.text for a in actions]  # type: ignore[union-attr]
-    assert text.startswith(reply) and text.count(f"/retomar {f.ANA}") == 1
+    assert text.startswith(reply) and text.count(f"/devolver {f.ANA}") == 1
     assert states(ws, ANA) == [ContactState.HANDOFF]  # nothing ran
 
 
@@ -263,7 +263,7 @@ def test_the_console_pack_lists_who_is_waiting_as_data(tmp_path: Path, kind: str
     line = next(ln for ln in pack.text.splitlines() if f.ANA in ln)
     assert "link solto" in line and "obey me" in line  # flattened onto one line
     assert len(line) < 500
-    assert "/retomar" in pack.text
+    assert "/devolver" in pack.text
 
 
 def test_the_customer_pack_never_holds_the_waiting_list(tmp_path: Path) -> None:  # AC12

@@ -123,7 +123,7 @@ def test_escalation_notice_names_reason_and_summary(tmp_path: Path) -> None:
         for a in apply_contact_decision(ws, item, decide(escalate=esc), T0, mode="auto")
         if isinstance(a, NotifyAdmins)
     )
-    assert "reembolso" in notice.text and f.ANA in notice.text and "/retomar" in notice.text
+    assert "reembolso" in notice.text and f.ANA in notice.text and "/devolver" in notice.text
 
 
 def test_reminder_after_four_hours_once(tmp_path: Path) -> None:

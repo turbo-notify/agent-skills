@@ -77,10 +77,10 @@ def escalate(
 
 def test_help_lists_only_what_the_role_can_do_in_the_users_language(tmp_path: Path) -> None:
     ws = setup(tmp_path)
-    admin = run(ws, "/ajuda").text
+    admin = run(ws, "/ajuda tudo").text
     assert "/ensinar" in admin and "/fila" in admin and "/esquecer" in admin
     attendant = run(ws, "/ajuda", role="attendant", actor="self").text
-    assert "/fila" in attendant and "/retomar" in attendant
+    assert "/fila" in attendant and "/devolver" in attendant
     assert "/ensinar" not in attendant and "/esquecer" not in attendant and "/modo" not in attendant
     ws_en = setup(tmp_path / "en", lang="en")
     assert "/queue" in run(ws_en, "/help").text
@@ -126,17 +126,17 @@ def test_resume_by_position_from_the_last_queue_and_by_number(tmp_path: Path) ->
     escalate(ws, f.ANA, at=NOW)
     escalate(ws, f.BRUNO, at=NOW + timedelta(minutes=1))
     run(ws, "/fila", role="attendant", actor="self")
-    result = run(ws, "/retomar 1", role="attendant", actor="self")
+    result = run(ws, "/devolver 1", role="attendant", actor="self")
     assert load_state(ws, ANA).state is ContactState.ACTIVE
     assert "Ana" in result.text or f.ANA in result.text
-    run(ws, f"/retomar {f.BRUNO}")
+    run(ws, f"/devolver {f.BRUNO}")
     assert load_state(ws, BRUNO).state is ContactState.ACTIVE
 
 
 def test_resume_without_a_fresh_queue_asks_for_it(tmp_path: Path) -> None:
     ws = setup(tmp_path)
     escalate(ws)
-    assert "/fila" in run(ws, "/retomar 1").text
+    assert "/fila" in run(ws, "/devolver 1").text
     assert load_state(ws, ANA).state is ContactState.HANDOFF
 
 
@@ -144,7 +144,7 @@ def test_resume_all_clears_the_global_pause(tmp_path: Path) -> None:
     ws = setup(tmp_path)
     run(ws, "/pausar")
     assert load_config(ws)["paused"] is True
-    run(ws, "/retomar todos")
+    run(ws, "/devolver todos")
     assert load_config(ws).get("paused") is False
 
 
@@ -442,20 +442,20 @@ def _opt_out(ws: Workspace, number: str = f.ANA) -> None:
 def test_an_attendant_cannot_lift_the_global_pause(tmp_path: Path) -> None:  # security review
     ws = setup(tmp_path)
     run(ws, "/pausar")
-    result = run(ws, "/retomar todos", role="attendant", actor="self")
+    result = run(ws, "/devolver todos", role="attendant", actor="self")
     assert load_config(ws)["paused"] is True and "administrador" in result.text
-    run(ws, "/retomar todos")
+    run(ws, "/devolver todos")
     assert load_config(ws)["paused"] is False
 
 
 def test_resume_never_brings_back_someone_who_opted_out(tmp_path: Path) -> None:  # security review
     ws = setup(tmp_path)
     _opt_out(ws)
-    refused = run(ws, f"/retomar {f.ANA}", role="attendant", actor="self")
+    refused = run(ws, f"/devolver {f.ANA}", role="attendant", actor="self")
     assert (
         load_state(ws, ANA).state is ContactState.DO_NOT_CONTACT and "administrador" in refused.text
     )
-    asked = run(ws, f"/retomar {f.ANA}")
+    asked = run(ws, f"/devolver {f.ANA}")
     assert load_state(ws, ANA).state is ContactState.DO_NOT_CONTACT and "/confirmar" in asked.text
     code = asked.text.split("/confirmar")[1].split()[0]
     run(ws, f"/confirmar {code}")
@@ -570,11 +570,11 @@ def test_a_code_to_lift_an_opt_out_is_bound_to_that_customer(tmp_path: Path) -> 
     ws = setup(tmp_path)
     escalate(ws)
     save_state(ws, ANA, replace(load_state(ws, ANA), state=ContactState.DO_NOT_CONTACT))
-    ask = run(ws, f"/retomar {f.ANA}")
+    ask = run(ws, f"/devolver {f.ANA}")
     assert f.ANA in ask.text and "/confirmar" in ask.text
     code = ask.text.split("/confirmar")[1].split()[0]
     pending = json.loads(ws.path("pending-confirmations.json").read_text())
-    assert next(iter(pending.values()))["raw"] == f"/retomar {f.ANA}"  # a number, not a position
+    assert next(iter(pending.values()))["raw"] == f"/devolver {f.ANA}"  # a number, not a position
     run(ws, f"/confirmar {code}")
     assert load_state(ws, ANA).state is ContactState.ACTIVE
 

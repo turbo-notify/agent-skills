@@ -7,7 +7,7 @@ actions back, or runs a console item and gets the answers to the commands in it.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
@@ -23,7 +23,7 @@ from tn_assist.assistant import apply_errand_decision, apply_owner_decision, run
 from tn_assist.assistant_pack import parse_errand_decision, parse_owner_decision
 from tn_assist.commands import authorize, is_read_only, parse_command
 from tn_assist.config import load_config
-from tn_assist.console import capture_text, run_command, single_target
+from tn_assist.console import capture_text, exact_command, run_command
 from tn_assist.i18n import Lang, t
 from tn_assist.memory import (
     Policy,
@@ -64,6 +64,17 @@ def queue_compaction(ws: Workspace, item: WorkItem, now: datetime) -> None:
 def _holds(reply: str, command: str) -> bool:
     """The answer already shows this exact command, not a longer one that starts the same way."""
     return re.search(re.escape(command) + r"(?!\w|[ ,]*\d)", reply) is not None
+
+
+def _ends_with(reply: str, command: str) -> bool:
+    """The answer shows the command once, and it is the last thing said: any words after it
+    would read as part of it."""
+    word = command.split()[0]
+    closing = r"""[.!?)"'*`\s]*"""
+    return (
+        reply.count(word) == 1
+        and re.search(re.escape(command) + closing + r"\Z", reply) is not None
+    )
 
 
 def _joined(parts: list[str]) -> list[str]:
@@ -115,21 +126,24 @@ def apply_decision_text(
             if cmd is not None and authorize(cmd, console_role):
                 if is_read_only(cmd):
                     result = run_command(ws, console_role, actor, cmd, now)
-                    actions += [Say(to, result.text), *result.actions]
+                    actions += [Say(to, result.text, resume=result.resume), *result.actions]
                 else:
                     shown = bool(reply) and _holds(reply or "", cmd.raw)
                     hint = ""
-                    target = (
-                        single_target(ws, cmd)
+                    pinned = (
+                        exact_command(ws, cmd)
                         if model_may_propose(cmd) and not decision.drafts and not decision.remember
                         else None
                     )
-                    if target:
+                    if pinned:
                         # kept and shown by number: a position or a name could mean someone
                         # else by the time of the yes
-                        exact = f"{cmd.raw.split()[0]} {target}"
+                        target, exact = pinned
                         propose(ws, actor, exact, item.id)
-                        words = "or_yes" if shown and exact == cmd.raw else "suggest_yes"
+                        plain = shown and exact == cmd.raw
+                        if cmd.name == "resume":  # it may carry words: nothing may follow it
+                            plain = plain and _ends_with(reply or "", exact)
+                        words = "or_yes" if plain else "suggest_yes"
                         name = display_name(ws, target)
                         hint = question = t(words, _lang(ws), command=exact, name=name)
                     elif not shown:
@@ -202,13 +216,16 @@ def run_console_item(ws: Workspace, item: WorkItem, now: datetime) -> ConsoleOut
             mark_handled(ws, item.id, event_id)
             continue
         agreed = accepted(ws, actor, line.text, line.at)  # a yes to what the console proposed
-        cmd = parse_command(line.text) or agreed
+        cmd = parse_command(line.text)
+        if cmd is not None:
+            cmd = replace(cmd, cut=line.truncated or not line.hydrated)
+        cmd = cmd or agreed
         if cmd is None:
             outcome.needs_model = True
             continue
         forget(ws, actor)  # its result stands below any question asked before
         result = run_command(ws, role, actor, cmd, now, message_id=line.message_id)
-        outcome.actions += [Say(to, result.text), *result.actions]
+        outcome.actions += [Say(to, result.text, resume=result.resume), *result.actions]
         mark_handled(ws, item.id, event_id)
     if not outcome.needs_model:
         complete(ws, item.id)

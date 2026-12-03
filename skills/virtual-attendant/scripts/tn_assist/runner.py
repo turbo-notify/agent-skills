@@ -152,7 +152,13 @@ class Api(Protocol):
     def message_text(self, number_ref: str, message_id: str) -> str | None: ...
     def quota(self, number_ref: str) -> Any: ...
     def send(
-        self, number_ref: str, to: str, text: str, key: str, quote: str | None = None
+        self,
+        number_ref: str,
+        to: str,
+        text: str,
+        key: str,
+        quote: str | None = None,
+        button: dict[str, str] | None = None,
     ) -> None: ...
 
 
@@ -248,8 +254,23 @@ class RestApi:
             for kind in ("contacts", "messages")
         }
 
-    def send(self, number_ref: str, to: str, text: str, key: str, quote: str | None = None) -> None:
-        body: dict[str, Any] = {"to": {"number": "+" + to}, "content": {"text": text}}
+    def send(
+        self,
+        number_ref: str,
+        to: str,
+        text: str,
+        key: str,
+        quote: str | None = None,
+        button: dict[str, str] | None = None,
+    ) -> None:
+        content: dict[str, Any] = {"text": text}
+        if button:  # a link button: the one interactive message WhatsApp accepts here
+            content = {
+                "interactive_type": "cta_url",
+                "body": text,
+                "url_button": {"display_text": button["label"], "url": button["url"]},
+            }
+        body: dict[str, Any] = {"to": {"number": "+" + to}, "content": content}
         if quote:
             body["quoted_message_id"] = quote
         self._call("POST", f"/v1/numbers/{number_ref}/messages", body, key)
@@ -325,7 +346,14 @@ Sleep = Callable[[float], None]
 
 
 def _attempt(api: Api, number_ref: str, op: dict[str, Any]) -> None:
-    api.send(number_ref, op["to"], op["text"], op["idempotency_key"], op.get("quote"))
+    api.send(
+        number_ref,
+        op["to"],
+        op["text"],
+        op["idempotency_key"],
+        op.get("quote"),
+        op.get("button"),
+    )
 
 
 def _tell_undelivered(ws: Workspace, op: dict[str, Any], error: ApiError, now: datetime) -> bool:
@@ -426,6 +454,12 @@ def _execute(
                     op = {**op, "quote": None}
                     outbox_update(ws, op, quote=None)
                     _log(ws, "quote_dropped", status=error.status, code=error.code)
+                    continue
+                if kind == "drop" and op.get("button"):
+                    # the text alone says how: a button the API refuses must not cost the notice
+                    op = {**op, "button": None}
+                    outbox_update(ws, op, button=None)
+                    _log(ws, "button_dropped", status=error.status, code=error.code)
                     continue
                 outbox_done(ws, op)
                 _log(ws, "delivery_refused", status=error.status, code=error.code)

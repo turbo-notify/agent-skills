@@ -76,7 +76,7 @@ def test_both_languages_fill_the_same_fields() -> None:
 
 @pytest.mark.parametrize("lang", ["pt", "en"])
 @pytest.mark.parametrize(
-    "command", ["/retomar todos", "/resume all", "/encerrar tudo", "/close all"]
+    "command", ["/devolver todos", "/handback all", "/encerrar tudo", "/close all"]
 )
 def test_everyone_works_with_either_words_in_either_language(
     tmp_path: Path, lang: str, command: str
@@ -94,7 +94,7 @@ def test_numbers_written_the_english_way_are_understood(tmp_path: Path, typed: s
     ws = setup(tmp_path, lang="en")
     number = re.sub(r"\D", "", typed)
     escalate(ws, number)
-    run(ws, f"/resume {typed}")
+    run(ws, f"/handback {typed}")
     assert load_state(ws, ContactKey.parse(number)).state is ContactState.ACTIVE
 
 
@@ -126,7 +126,8 @@ def test_language_words(tmp_path: Path, word: str, lang: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("lang", "shown", "hidden"), [("pt", "/retomar", "/resume"), ("en", "/resume", "/retomar")]
+    ("lang", "shown", "hidden"),
+    [("pt", "/devolver", "/handback"), ("en", "/handback", "/devolver")],
 )
 def test_the_console_model_is_given_the_command_in_the_language_of_the_business(
     tmp_path: Path, lang: str, shown: str, hidden: str

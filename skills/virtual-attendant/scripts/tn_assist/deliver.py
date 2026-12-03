@@ -12,13 +12,24 @@ import hashlib
 import time
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import quote
 
 from tn_assist.admins import Registry
-from tn_assist.apply import Action, Draft, ErrandSend, NotifyAdmins, NotifySelfChat, Reply, Say
+from tn_assist.apply import (
+    BUTTON_BODY_MAX,
+    Action,
+    Draft,
+    ErrandSend,
+    NotifyAdmins,
+    NotifySelfChat,
+    Reply,
+    Say,
+)
 from tn_assist.config import load_config
 from tn_assist.i18n import Lang, t
 from tn_assist.memory import Card
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
+from tn_assist.state import ContactState, load_state
 from tn_assist.store import read_json, write_json_atomic
 from tn_assist.timeutil import utc_iso
 
@@ -50,6 +61,27 @@ def _kept(action: Say) -> dict[str, Any]:
     return kept
 
 
+def _hand_back_button(
+    ws: Workspace, connected: str, lang: Lang, contact: str, text: str
+) -> dict[str, str] | None:
+    """A link that opens the chat with the business's own number with the command written, so the
+    person only presses send. WhatsApp accepts no other kind of button here. Never for a customer
+    who asked for silence: undoing that takes the typed command."""
+    if not connected or len(text) > BUTTON_BODY_MAX:
+        return None
+    try:
+        key = ContactKey.parse(contact)
+    except InvalidContactKey:
+        return None
+    if load_state(ws, key).state is ContactState.DO_NOT_CONTACT:
+        return None
+    command = f"/{'handback' if lang == 'en' else 'devolver'} {key}"
+    return {
+        "label": t("hand_back_button", lang),
+        "url": f"https://wa.me/{connected}?text={quote(command, safe='')}",
+    }
+
+
 def expand(ws: Workspace, actions: list[Action], *, seed: str) -> list[dict[str, Any]]:
     config = load_config(ws)
     connected = str(config.get("connected_number", ""))
@@ -58,10 +90,13 @@ def expand(ws: Workspace, actions: list[Action], *, seed: str) -> list[dict[str,
     ops: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
 
-    def send(to: str, text: str, **extra: Any) -> None:
+    def send(to: str, text: str, resume: str | None = None, **extra: Any) -> None:
         if (to, text) in seen:
             return
         seen.add((to, text))
+        button = _hand_back_button(ws, connected, lang, resume, text) if resume else None
+        if button:
+            extra["button"] = button
         ops.append(
             {
                 "op": "send",
@@ -72,11 +107,11 @@ def expand(ws: Workspace, actions: list[Action], *, seed: str) -> list[dict[str,
             }
         )
 
-    def to_people(text: str) -> None:
+    def to_people(text: str, resume: str | None = None) -> None:
         for number in admins:
-            send(number, text)
+            send(number, text, resume)
         if connected:
-            send(connected, text)
+            send(connected, text, resume)
 
     for action in actions:
         if isinstance(action, Reply):
@@ -104,9 +139,10 @@ def expand(ws: Workspace, actions: list[Action], *, seed: str) -> list[dict[str,
                 op["not_before"] = action.not_before
             ops.append(op)
         elif isinstance(action, (NotifyAdmins, NotifySelfChat)):
-            to_people(action.text)
+            to_people(action.text, action.resume)
         elif isinstance(action, Say):
-            send(connected if action.to == "self" else action.to, action.text, **_kept(action))
+            to = connected if action.to == "self" else action.to
+            send(to, action.text, action.resume, **_kept(action))
         elif isinstance(action, Draft):
             to_people(
                 t(
