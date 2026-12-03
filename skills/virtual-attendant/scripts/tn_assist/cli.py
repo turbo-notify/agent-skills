@@ -46,7 +46,7 @@ from tn_assist.assistant import (
     run_clock,
     store_of,
 )
-from tn_assist.config import SCHEMA_VERSION, load_config, profile_of, save_config
+from tn_assist.config import SCHEMA_VERSION, load_config, own_platform, profile_of, save_config
 from tn_assist.console import forget_contact
 from tn_assist.deliver import expand, outbox_add, outbox_done, outbox_pending
 from tn_assist.errands import Errands, Limits
@@ -484,6 +484,7 @@ def cmd_status(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         "paused": bool(config.get("paused")),
         "lang": config.get("lang"),
         "ai_notice": config.get("ai_notice") is True,
+        "own_platform": own_platform(config),
         "pending": pending_count(ws),
         "waiting_for_a_person": len(queue_entries(ws)),
         "last_tick_at": cursor.get("last_tick_at") if isinstance(cursor, dict) else None,
@@ -610,6 +611,16 @@ def cmd_set(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         config["ai_notice"] = args.value == "on"
         save_config(ws, config)
         return {"ai_notice": config["ai_notice"]}
+    if args.setting == "own-platform":
+        if args.value == "off":
+            config.pop("own_platform", None)
+        else:
+            try:
+                config["own_platform"] = live_pages.parse_site(args.value)
+            except live_pages.InvalidSite as error:
+                raise CliError("invalid_site", str(error)) from error
+        save_config(ws, config)
+        return {"own_platform": own_platform(config)}
     config[args.setting] = args.value
     save_config(ws, config)
     return {args.setting: args.value}
@@ -892,10 +903,16 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--visibility", choices=["public", "internal"], required=True)
     p.add_argument("--description", required=True)
     p.add_argument("--from-file", required=True)
-    choices = {"mode": ["auto", "assist"], "lang": ["pt", "en"], "ai-notice": ["on", "off"]}
+    choices = {
+        "mode": ["auto", "assist"],
+        "lang": ["pt", "en"],
+        "ai-notice": ["on", "off"],
+    }
     for setting, values in choices.items():
         p = add(setting, now=False)
         p.add_argument("value", choices=values)
+    p = add("own-platform", now=False)
+    p.add_argument("value", help="the pricing page (https address), or off")
     p = add("undelivered")
     p.add_argument("--contact", required=True)
     p.add_argument("--key", required=True)
@@ -994,7 +1011,7 @@ def main(
                 ws = Workspace.open(Path(base), org, number, create=False)
             except (FileNotFoundError, InvalidWorkspaceId) as error:
                 raise CliError("no_workspace", "run init first") from error
-            if args.command in ("mode", "lang", "ai-notice"):
+            if args.command in ("mode", "lang", "ai-notice", "own-platform"):
                 args.setting = args.command
                 payload = cmd_set(ws, args)
             else:

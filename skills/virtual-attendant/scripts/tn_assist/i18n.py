@@ -80,6 +80,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "Olá! Sou o atendente virtual de {business}. Como posso ajudar?",
         "en": "Hi! I am the virtual attendant of {business}. How can I help?",
     },
+    "pricing_page": {
+        "pt": "Os planos, preços e limites atuais estão sempre na página de preços: {url}",
+        "en": "Current plans, prices and limits are always on the pricing page: {url}",
+    },
     "handoff_default": {
         "pt": (
             "Vou pedir para uma pessoa da equipe continuar essa conversa com você. "
@@ -172,6 +176,10 @@ STRINGS: dict[str, dict[str, str]] = {
     "egress_personal_data": {"pt": "dados pessoais", "en": "personal data"},
     "egress_credential": {"pt": "uma credencial", "en": "a credential"},
     "egress_platform_plan": {"pt": "o plano da plataforma", "en": "the platform's plan"},
+    "egress_price_figure": {
+        "pt": "o cliente de um valor defasado",
+        "en": "the customer from a stale figure",
+    },
     "egress_window_link": {"pt": "as configurações da conta", "en": "the account settings"},
     "blocked_draft": {"pt": "[bloqueado: {why}]", "en": "[blocked: {why}]"},
     "reason_decision_unreadable": {
@@ -205,6 +213,10 @@ STRINGS: dict[str, dict[str, str]] = {
     "reason_empty_decision": {
         "pt": "o assistente não soube como responder",
         "en": "the assistant did not know how to answer",
+    },
+    "reason_price_unsure": {
+        "pt": "a conversa envolve preço ou plano e precisa de uma pessoa",
+        "en": "the conversation involves price or plan and needs a person",
     },
     "reason_silence_refused": {
         "pt": "a mensagem do cliente tem mais do que um agradecimento e o assistente não respondeu",

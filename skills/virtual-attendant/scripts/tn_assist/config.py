@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from tn_assist.paths import Workspace
@@ -34,3 +35,10 @@ def admin_numbers(ws: Workspace) -> frozenset[str]:
     return frozenset(
         str(entry["number"]) for entry in admins if isinstance(entry, dict) and entry.get("number")
     )
+
+
+def own_platform(config: Mapping[str, Any]) -> str:
+    """The pricing page, when the business this attendant serves is Turbo Notify itself; empty
+    otherwise. Set only from a terminal."""
+    value = config.get("own_platform")
+    return value if isinstance(value, str) and value.startswith("https://") else ""

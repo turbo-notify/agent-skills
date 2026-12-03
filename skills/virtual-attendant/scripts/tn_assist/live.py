@@ -132,6 +132,26 @@ class _SameHostOnly(urllib.request.HTTPRedirectHandler):
     http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302
 
 
+#: IPv6 that DNS64 builds for a site that only has IPv4: the last 32 bits are that address.
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+#: Where the public IPv6 internet is.
+_GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
+
+
+def _is_public(address: str) -> bool:
+    """Whether a connection to ``address`` stays on the public internet. An IPv6 address that
+    carries an IPv4 one is judged by that one, or refused when the carrying is a tunnel."""
+    ip = ipaddress.ip_address(address.split("%")[0])
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif ip in _NAT64:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        elif ip not in _GLOBAL_UNICAST or ip.sixtofour is not None or ip.teredo is not None:
+            return False
+    return ip.is_global and not ip.is_multicast
+
+
 def public_addresses(host: str, port: int) -> list[str]:
     """What ``host`` resolves to, when every one of them is an address of the public internet.
 
@@ -140,11 +160,8 @@ def public_addresses(host: str, port: int) -> list[str]:
     """
     found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     addresses = list(dict.fromkeys(str(entry[4][0]) for entry in found))
-    for address in addresses:
-        ip = ipaddress.ip_address(address.split("%")[0])
-        ip = getattr(ip, "ipv4_mapped", None) or ip
-        if not ip.is_global or ip.is_multicast:
-            raise Unreadable("not a public address")
+    if not all(map(_is_public, addresses)):
+        raise Unreadable("not a public address")
     if not addresses:
         raise Unreadable("no address")
     return addresses
@@ -152,7 +169,9 @@ def public_addresses(host: str, port: int) -> list[str]:
 
 class _PublicConnection(http.client.HTTPSConnection):
     def connect(self) -> None:
-        if getattr(self, "_tunnel_host", None):  # a proxy of this computer resolves the name
+        tunnel = getattr(self, "_tunnel_host", None)
+        if tunnel:  # a proxy of this computer connects: the name is still checked here first
+            public_addresses(tunnel, getattr(self, "_tunnel_port", None) or 443)
             super().connect()
             return
         failure: OSError | None = None
