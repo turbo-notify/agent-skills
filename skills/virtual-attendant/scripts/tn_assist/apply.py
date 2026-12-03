@@ -150,10 +150,19 @@ class NotifySelfChat:
 
 @dataclass(frozen=True)
 class Say:
-    """An answer to one person who is using the console. ``to`` is a number or ``"self"``."""
+    """An answer to one person who is using the console. ``to`` is a number or ``"self"``.
+
+    ``thread`` names the console chat that must keep these words once they have really left
+    (``admin``, ``attendant`` or ``owner``); ``kept`` is the part of ``text`` that belongs to the
+    conversation when the message also carries notices that code prints (``None``: all of it).
+    A fixed-template answer (a command's result, a status, a failure notice) leaves ``thread``
+    empty: the person can ask for it again and it would only crowd the window.
+    """
 
     to: str
     text: str
+    thread: str | None = None
+    kept: str | None = None
 
 
 @dataclass(frozen=True)

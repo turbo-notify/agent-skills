@@ -59,6 +59,7 @@ from tn_assist.memory import (
     episodes,
     purge_expired,
     read_lines_at,
+    record_said,
     set_text_at,
 )
 from tn_assist.pack import build_pack
@@ -85,6 +86,7 @@ from tn_assist.state import load_state
 from tn_assist.store import read_json, read_jsonl, write_json_atomic
 from tn_assist.threads import thread_path
 from tn_assist.timeutil import parse_iso, utc_iso
+from tn_assist.update import UpdateRefused, update_command, update_install
 from tn_assist.version import check as version_check
 from tn_assist.version import fetch_latest
 from tn_assist.waiting import queue_entries
@@ -166,6 +168,10 @@ def _deliveries(
             continue
         if assistant:  # a notice to the owner survives a crash of the agent too
             outbox_add(ws, [op], now=stamp)
+        else:
+            # the attendant's session has no word back from the agent, so a console reply is kept
+            # when it is handed over, as the customer transcript is; a repeat writes it once
+            record_said(ws, op, stamp)
         kept.append(op)
     return kept
 
@@ -589,7 +595,13 @@ def cmd_version_check(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]
     config = load_config(ws)
     fetch = (lambda: json.loads(args.latest_json)) if args.latest_json else fetch_latest
     notice = version_check(
-        ws, __version__, fetch, _now(args), harness=config.get("harness"), lang=_lang(ws)
+        ws,
+        __version__,
+        fetch,
+        _now(args),
+        harness=config.get("harness"),
+        lang=_lang(ws),
+        update_command=update_command(),
     )
     out: dict[str, Any] = {"installed": __version__, "update": None, "deliveries": []}
     if notice is not None:
@@ -623,6 +635,21 @@ def cmd_migrate(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         "to": report.to_version,
         "backup": str(report.backup) if report.backup else None,
     }
+
+
+def cmd_update(args: argparse.Namespace) -> dict[str, Any]:
+    """Updates this copy the way it was installed, in any client; needs no workspace and is never
+    run by the skill itself: a person types it."""
+    from tn_assist import update as selfupdate
+
+    try:
+        return update_install(
+            selfupdate.PACKAGE,
+            track=args.track,
+            discard_local_changes=args.discard_local_changes,
+        )
+    except UpdateRefused as error:
+        raise CliError(error.code, error.message) from error
 
 
 def cmd_export(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
@@ -667,6 +694,7 @@ def cmd_run(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
     should_stop = None
     if args.service:
         config = Path(args.service)
+        service.refresh_launcher(config)  # the launcher follows the version it starts
 
         def should_stop() -> bool:
             return service.newer_installed(config)
@@ -854,6 +882,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--latest-json")
     p.add_argument("--announce", action="store_true")
     add("migrate")
+    p = add("update", now=False)
+    p.add_argument("--track", help="follow this release tag instead of the newest of your version")
+    p.add_argument("--discard-local-changes", action="store_true")
     p = add("export", now=False)
     p.add_argument("--contact", required=True)
     p = add("forget")
@@ -920,6 +951,10 @@ def main(
     org = org or args.org
     number = number or args.number
     try:
+        if args.command == "update":
+            payload = cmd_update(args)
+            print(json.dumps({"ok": True, **payload}, ensure_ascii=False))
+            return 0
         if not (base and org and number):
             raise CliError(
                 "no_workspace", "give --base, --org and --number (or TN_ASSIST_* variables)"

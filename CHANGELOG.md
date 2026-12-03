@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.3
+
+- Administrator, own-chat and personal-assistant conversations now keep what the assistant said, not only what you wrote. Before, a follow-up question was answered as if the first answer had never been given (for example, answering "What are the plans?" by repeating the answer to "Do you know the product?"). Only words the model wrote are kept, once they have left; command answers and notices stay out. Conversations written before this update cannot be rebuilt.
+- New command `tn_assist update`, the same in every client: it updates the copy the way it was installed. A cloned git folder moves to the newest release of its major version (it stops and names any file you changed by hand, and never moves away from work of its own); a Claude Code or Codex plugin gets that program's own update commands; any other client is told its step. It needs no workspace, and the update notice to the administrators carries it whenever it can do the update.
+- A service renews its own launcher at each start, so a later version can change how it starts without a reinstall.
+
 ## 1.6.1
 
 - Personal assistant: a card field that holds a command of yours (such as `/send 7`) is refused, and a command inside what the other side wrote is shown quoted with a slash that cannot be typed, so nothing in your chat can pass for the assistant's own line.

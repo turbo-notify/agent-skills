@@ -278,3 +278,27 @@ def newer_installed(config_path: Path) -> bool:
     found = launcher.newest(Path(config["source"]), Path(config["home"]), config.get("env"))
     running = tuple(int(part) for part in __version__.split("."))
     return found is not None and found.version > running
+
+
+def refresh_launcher(config_path: Path) -> bool:
+    """Make the launcher in the data folder the one of the running version.
+
+    ``service install`` copies the launcher once; a later version may start differently. Done at
+    each start of the service, only when the text differs and only when the new text compiles,
+    written aside and swapped in whole so the service can never be left without a launcher.
+    Returns whether it was replaced; a failure leaves the old launcher in place.
+    """
+    target = config_path.parent / "launcher.py"
+    source = Path(launcher.__file__)
+    try:
+        wanted = source.read_bytes()
+        compile(wanted, str(target), "exec")
+        if not target.is_file() or target.read_bytes() == wanted:
+            return False
+        aside = target.with_name("launcher.py.new")
+        aside.write_bytes(wanted)
+        os.chmod(aside, os.stat(target).st_mode & 0o777)
+        os.replace(aside, target)
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return True

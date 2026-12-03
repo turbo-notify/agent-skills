@@ -36,6 +36,19 @@ def _name(ws: Workspace, number: str) -> str:
     return fact.value if fact else number
 
 
+def _kept(action: Say) -> dict[str, Any]:
+    """What a console answer tells the delivery about the chat that must remember it: the thread
+    and, for an administrator, who they are (the other threads have one person each)."""
+    if action.thread is None:
+        return {}
+    kept: dict[str, Any] = {"thread": action.thread}
+    if action.thread == "admin":
+        kept["thread_contact"] = action.to
+    if action.kept is not None:
+        kept["kept"] = action.kept
+    return kept
+
+
 def expand(ws: Workspace, actions: list[Action], *, seed: str) -> list[dict[str, Any]]:
     config = load_config(ws)
     connected = str(config.get("connected_number", ""))
@@ -44,11 +57,19 @@ def expand(ws: Workspace, actions: list[Action], *, seed: str) -> list[dict[str,
     ops: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
 
-    def send(to: str, text: str) -> None:
+    def send(to: str, text: str, **extra: Any) -> None:
         if (to, text) in seen:
             return
         seen.add((to, text))
-        ops.append({"op": "send", "to": to, "text": text, "idempotency_key": _key(seed, to, text)})
+        ops.append(
+            {
+                "op": "send",
+                "to": to,
+                "text": text,
+                "idempotency_key": _key(seed, to, text),
+                **extra,
+            }
+        )
 
     def to_people(text: str) -> None:
         for number in admins:
@@ -84,7 +105,7 @@ def expand(ws: Workspace, actions: list[Action], *, seed: str) -> list[dict[str,
         elif isinstance(action, (NotifyAdmins, NotifySelfChat)):
             to_people(action.text)
         elif isinstance(action, Say):
-            send(connected if action.to == "self" else action.to, action.text)
+            send(connected if action.to == "self" else action.to, action.text, **_kept(action))
         elif isinstance(action, Draft):
             to_people(
                 t(

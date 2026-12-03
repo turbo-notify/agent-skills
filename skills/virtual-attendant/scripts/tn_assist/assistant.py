@@ -35,7 +35,7 @@ from tn_assist.errands import (
     validate_card,
 )
 from tn_assist.i18n import Lang
-from tn_assist.memory import read_lines_at
+from tn_assist.memory import read_lines_at, record_said
 from tn_assist.paths import Workspace
 from tn_assist.queue import WorkItem, complete, drop_outbox_for, enqueue, mark_handled
 from tn_assist.store import append_jsonl_once, read_json
@@ -511,7 +511,7 @@ def apply_owner_decision(
     actions: list[Action] = []
     lang = lang_of(ws)
     if decision.reply:
-        actions.append(Say("self", decision.reply))
+        actions.append(Say("self", decision.reply, thread="owner"))
     if decision.card is not None:
         connected = str(load_config(ws).get("connected_number", ""))
         store = store_of(ws)
@@ -798,6 +798,7 @@ def guard_delivery(ws: Workspace, op: dict[str, Any]) -> bool:
 
 
 def after_delivery(ws: Workspace, op: dict[str, Any], now: datetime) -> None:
+    record_said(ws, op, now)  # a console chat keeps what was answered in it, once it has left
     errand_id = op.get("errand")
     if not errand_id or op.get("kind") == "thanks":
         return

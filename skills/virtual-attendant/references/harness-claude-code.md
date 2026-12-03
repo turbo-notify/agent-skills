@@ -9,7 +9,7 @@ claude plugin marketplace add turbo-notify/agent-skills
 claude plugin install turbo-notify@turbo-notify
 ```
 
-Third-party marketplaces do not update on their own. Turn it on in `/plugin`, tab **Marketplaces**, **Enable auto-update**, or pre-register the marketplace with `autoUpdate` set to true in the settings. Without it, the cycle tells the administrators when a new version exists and gives the two commands ([update.md](update.md)).
+Third-party marketplaces do not update on their own. Turn it on in `/plugin`, tab **Marketplaces**, **Enable auto-update**, or pre-register the marketplace with `autoUpdate` set to true in the settings. Without it, the cycle tells the administrators when a new version exists and gives the one command that updates it, `tn_assist update` ([update.md](update.md)).
 
 ## Connect Turbo Notify
 

@@ -61,6 +61,7 @@ a running service moves to the new version by itself. A runner you started in a 
 | Codex | `codex plugin marketplace upgrade` then `codex plugin add turbo-notify@turbo-notify` |
 | Antigravity | Run the install command again |
 | Gemini CLI | `gemini extensions update turbo-notify` |
+| Any client, from 1.6.3 | `python3 <folder of the skill>/scripts/tn_assist update` (the notice carries the exact command). It updates the copy the way it was installed: a cloned git folder is moved to the newest release (`--track v1.6.3` picks one, `--discard-local-changes` drops files you changed by hand), and a Claude Code or Codex plugin gets that program's own update commands. For any other client it prints the step above. Before 1.6.3: `git -C <folder> fetch --tags --force && git -C <folder> checkout v1` for a clone, the commands above for the rest |
 
 ## What it reaches
 
@@ -70,6 +71,7 @@ a running service moves to the new version by itself. A runner you started in a 
 - Only if you install it as a service (`tn_assist service install`, macOS and Linux): a login service of your own user (a launch agent in `~/Library/LaunchAgents` or a user unit in `~/.config/systemd/user`) that starts the attendant when you log in and restarts it when it stops. Its folder, `service/<number id>/` inside the data folder, holds your API key, the settings of the attendant and a small launcher, in a place only your user can read. The settings include the variables of the terminal you installed from that your agent needs to run and sign in, when they are set: names that start with `ANTHROPIC_`, `OPENAI_`, `CLAUDE_CONFIG`, `XDG_` or `TN_LLM_` (not the ones of a single login session), plus `CODEX_HOME`, `TURBO_NOTIFY_API_URL` and `TURBO_NOTIFY_MCP_URL`. On macOS the log of the service is there too. `tn_assist service uninstall` removes the service and that folder, key included.
 - The Turbo Notify API at `https://api.turbonotify.com`, called by the helper with your API key when the unattended runner or a console command sends a message.
 - One network address besides Turbo Notify: `raw.githubusercontent.com/turbo-notify/agent-skills/main/latest.json`, read about once an hour (and again after 10 minutes if a check fails) for the version check. A failure changes nothing.
+- Only when you run `tn_assist update` yourself: for a folder you cloned, `git fetch` against the `origin` of that folder (GitHub, for the default install), to move it to the newest release of your major version; for a Claude Code or Codex plugin, that program's own `plugin` update commands, which reach whatever that program's marketplace reaches. Nothing updates without you running it.
 - Your other MCP servers only if you allow each one during setup.
 
 ## What it runs and what it sends
