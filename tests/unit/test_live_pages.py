@@ -467,6 +467,12 @@ def _resolves_to(monkeypatch: pytest.MonkeyPatch, *addresses: str) -> None:
         ("fe80::1%en0",),
         ("fd00::1",),
         ("::ffff:127.0.0.1",),
+        ("64:ff9b::7f00:1",),  # NAT64 of 127.0.0.1
+        ("64:ff9b::a00:5",),  # NAT64 of 10.0.0.5
+        ("64:ff9b:1::5db8:d822",),  # NAT64 of a local network
+        ("2002:7f00:1::",),  # 6to4 of 127.0.0.1
+        ("2001:0:4136:e378:8000:63bf:3fff:fdd2",),  # Teredo
+        ("::7f00:1",),
         ("93.184.216.34", "127.0.0.1"),
     ],
 )
@@ -497,3 +503,26 @@ def test_the_connection_goes_to_the_address_that_was_checked(
     with pytest.raises(live.Unreadable):
         live.http_get(PRICING)
     assert connected == [("93.184.216.34", 443), ("2606:2800:220:1:248:1893:25c8:1946", 443)]
+
+
+@pytest.mark.parametrize("address", ["93.184.216.34", "64:ff9b::5db8:d822", "2606:4700::1111"])
+def test_public_addresses_stay_readable(monkeypatch: pytest.MonkeyPatch, address: str) -> None:
+    _resolves_to(monkeypatch, address)
+    assert live.public_addresses("docs.example.com", 443) == [address]
+
+
+@pytest.mark.parametrize(("address", "tunnels"), [("127.0.0.1", 0), ("93.184.216.34", 1)])
+def test_a_proxy_is_asked_only_for_a_public_name(
+    monkeypatch: pytest.MonkeyPatch, address: str, tunnels: int
+) -> None:
+    asked: list[object] = []
+    _resolves_to(monkeypatch, address)
+    monkeypatch.setattr(live.http.client.HTTPSConnection, "connect", lambda self: asked.append(1))
+    connection = live._PublicConnection("proxy.local", 3128)
+    connection.set_tunnel("docs.example.com", 443)
+    if tunnels:
+        connection.connect()
+    else:
+        with pytest.raises(live.Unreadable):
+            connection.connect()
+    assert len(asked) == tunnels

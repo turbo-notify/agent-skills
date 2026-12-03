@@ -14,6 +14,7 @@ from tn_assist.events import parse_events
 from tn_assist.ingest import ingest
 from tn_assist.memory import Card, Fact, Policy, append_line, set_line_text, write_episode
 from tn_assist.pack import (
+    ABOUT_PLANS_FORMAT,
     CONTACT_OUTPUT_FORMAT,
     ESCALATION_TRIGGERS,
     Pack,
@@ -171,8 +172,10 @@ def test_every_field_the_parser_accepts_is_in_the_format_and_in_the_reference() 
     """The model, the parser and the page that describes the decision must name the same fields."""
     root = Path(__file__).resolve().parents[2] / "skills" / "virtual-attendant" / "references"
     turn = (root / "contact-turn.md").read_text(encoding="utf-8")
+    # the second part is only in the pack of the platform's own attendant
+    asked = CONTACT_OUTPUT_FORMAT + ABOUT_PLANS_FORMAT
     for key in _CONTACT_KEYS:
-        assert f'"{key}"' in CONTACT_OUTPUT_FORMAT, key
+        assert f'"{key}"' in asked, key
         assert f"`{key}`" in turn, key
 
 

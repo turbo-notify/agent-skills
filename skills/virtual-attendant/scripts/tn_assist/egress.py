@@ -14,7 +14,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
-from tn_assist.config import admin_numbers
+from tn_assist.config import admin_numbers, load_config, own_platform
 from tn_assist.i18n import STRINGS
 from tn_assist.memory import Card, Fact, read_lines
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
@@ -53,6 +53,85 @@ _WINDOW_LINK = re.compile(
     r"|docs\.turbonotify\.com(?:/[a-z]{2}(?:-[a-z]{2})?)?/messages/retention)(?![\w-])",
     re.IGNORECASE,
 )
+
+
+# Turbo Notify answering its own customers (spec 2026-12-03, D11). A price, a discount or a limit
+# copied into a message goes stale and misleads, so two things hold. When the conversation is about
+# money or plans, the model's words are not sent at all (apply.py sends a fixed line with the
+# pricing page). And no other reply may write a figure. The first closes what no word list can:
+# the many ways of saying a price; the second is the cheap net behind it.
+_ADDRESS = re.compile(
+    r"(?:https?://|www\.)[\w.~/?#=&%+-]+"
+    r"|\b[\w-]+(?:\.[\w-]+)*\.(?:com|br|io|app|net|org)\b(?:/[\w.~/?#=&%+-]*)?",
+    re.IGNORECASE,
+)
+_LIST_MARKER = re.compile(r"(?m)^[ \t]*[1-9][.)][ \t]+")
+_EMPHASIS = re.compile(r"[*_~`]")  # WhatsApp bold, italics and strike must not hide a word
+_SPELLED_FIGURE = re.compile(
+    r"\b(?:dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze"
+    r"|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta"
+    r"|setenta|oitenta|noventa|cem|cento|duzent[oa]s|trezent[oa]s|quatrocent[oa]s|quinhent[oa]s"
+    r"|seiscent[oa]s|setecent[oa]s|oitocent[oa]s|novecent[oa]s|mil|milhao|milhoes|bilhao|bilhoes"
+    r"|dezenas?|duzias?|centenas?|milhar|milhares|metade|dobro|triplo"
+    r"|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen"
+    r"|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+    r"|hundreds?|thousands?|millions?|billions?|dozens?|grand|half|twice|double[sd]?|percent)\b"
+    r"|\b(?:um|uma|one|a)\s+(?:real|dolar|dollar|euro|buck|cent|centavo|conto|pau)\b"
+    r"|(?:\b(?:brl|usd|eur)|r\$|us\$)\s?\d"
+    r"|%"
+)
+# The net under the model's own "about_plans": explicit words about money and allowances. It does
+# not try to understand a sentence, and every word here must not be one of ordinary help. What the
+# product is used for (invoices, charges to collect, payment reminders, event subscriptions, keys
+# kept in secret) is left out on purpose.
+_PRICE_TOPIC = re.compile(
+    r"\b(?:preco|precos|price|prices|priced|pricing|custa|custam|custo|custos|custar|custara|cost"
+    r"|costs|costing|plano|planos|plan|plans|assinar|assinatura (?:mensal|anual)"
+    r"|subscriptions?"
+    r"|mensalidades?|anuidade|mensal|mensais|anual|anuais|monthly|yearly|annual(?:ly)?|daily"
+    r"|cobramos|cobrad[oa]s?|charges?|charged|billing|billed"
+    r"|pago|paga|pagos|pagas|pagar\w*|pague\w*|pagou|paguei|pay|pays|paid|paying"
+    r"|descontos?|discounts?|promocao|promocoes|promo|cupom|cupons|coupons?|gratis|gratuit[oa]s?"
+    r"|de graca|free|cotas?|quotas?|franquia|allowance|limit|limits|limited|limites?|ilimitad[oa]s?"
+    r"|unlimited|trial|periodo de teste|reembols\w+|refunds?|barat[oa]s?|caro|caros|cheap\w*"
+    r"|expensive|upgrade|downgrade|money|dinheiro|metade|dobro|half price|half off|bucks?|reais"
+    r"|dolar(?:es)?|dollars?|lone wolf|lobo solitario|empresarial|(?:business|custom) plan"
+    r"|how much|how many|taxas?|tarifas?|fees?|isent[oa]s?|por nossa conta|on us|primeiro mes"
+    r"|first month|cartao de credito|credit card|por quanto tempo|retencao|retention"
+    r"|qual o valor|valor(?:es)? d[oe]s? planos?)\b"
+    r"|\bquanto (?:e|fica|sai|seria|vale)\b"
+    r"|\bficam? guardad[oa]s? (?:por|durante|um|uma)\b"
+    r"|[$\u20ac\u00a3]"
+    r"|\b(?:por|ao|a|per|each|cada)\s+(?:um\s+|uma\s+|one\s+)?"
+    r"(?:dia|semana|mes|ano|day|week|month|year)\b"
+    r"|\bquant[ao]s\s+(?:mensagens|numeros|contatos|usuarios|webhooks|aparelhos|dispositivos|chaves)\b"
+)
+# How-to words that hold a number without stating a figure about a plan
+_HOW_TO = re.compile(
+    r"\b(?:dois|duas|tres|two|three)\s+(?:formas|jeitos|maneiras|opcoes|pontos|pontinhos|etapas"
+    r"|passos|ways|options|dots|steps)\b"
+    r"|\b(?:double|duplo)[ -](?:check|tap|click|clique|toque)\w*"
+    r"|\b(?:erro|error|status|http)\s+[1-5][0-9][0-9]\b"
+)
+
+
+def _plain(text: str) -> str:
+    """The words as a reader takes them: no list numbering, emphasis marks or addresses."""
+    lines = "\n".join(map(_normalize, text.splitlines()))
+    unnumbered = _LIST_MARKER.sub("", lines)
+    return _ADDRESS.sub(" ", _EMPHASIS.sub("", _ADDRESS.sub(" ", _fold(unnumbered))))
+
+
+def talks_about_price(text: str) -> bool:
+    """The words are about money, a plan or what a plan allows."""
+    return bool(_PRICE_TOPIC.search(_plain(text).replace("feel free", " ")))
+
+
+def _writes_a_figure(text: str) -> bool:
+    """A number, in digits or in words, outside addresses and the numbering of a list."""
+    plain = _HOW_TO.sub(" ", _plain(text))
+    # "v1", "mp4" and "oauth2" are names; a word that starts with a digit is a figure
+    return bool(_SPELLED_FIGURE.search(plain)) or any(w[0].isdigit() for w in _WORD.findall(plain))
 
 
 @dataclass(frozen=True)
@@ -254,6 +333,10 @@ def quotes_another_customer(ws: Workspace, text: str, *, contact: ContactKey) ->
 
 def check_egress(ws: Workspace, text: str, *, contact: ContactKey) -> EgressVerdict:
     reasons: set[str] = set()
+    platform_itself = bool(own_platform(load_config(ws)))
+    # before normalizing, which joins the lines the numbering of a list is found by
+    if platform_itself and _writes_a_figure(text):
+        reasons.add("price_figure")
     text = _normalize(text)
     public_text, internal_text = _knowledge_texts(ws)
     # What the team wrote about this customer is for the team: it must not come back as a quote.
@@ -332,7 +415,8 @@ def check_egress(ws: Workspace, text: str, *, contact: ContactKey) -> EgressVerd
 
     # No exemption for a business that publishes the platform name: one mention in its knowledge
     # must not switch the rule off, and a refusal only becomes a hand-over to a person.
-    if _PLATFORM_SQUEEZED in re.sub(r"[\W_]", "", folded) and _PLAN_TALK.search(folded):
+    named = _PLATFORM_SQUEEZED in re.sub(r"[\W_]", "", folded)
+    if not platform_itself and named and _PLAN_TALK.search(folded):
         reasons.add("platform_plan")
 
     # No exemption for a business that publishes one of these links either, for the same reason.

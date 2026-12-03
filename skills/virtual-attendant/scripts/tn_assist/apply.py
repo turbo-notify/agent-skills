@@ -18,8 +18,14 @@ from pathlib import Path
 from typing import Any, Literal, Union
 
 from tn_assist.closing import closes_conversation
-from tn_assist.config import load_config
-from tn_assist.egress import check_egress
+from tn_assist.config import (
+    load_config,
+    own_platform,
+)
+from tn_assist.egress import (
+    check_egress,
+    talks_about_price,
+)
 from tn_assist.i18n import STRINGS, t
 from tn_assist.memory import (
     AUTO_RESUME_MIN_MINUTES,
@@ -50,7 +56,16 @@ _LANGUAGE_NAMES = {
     "italian": "it", "italiano": "it", "german": "de", "alemao": "de", "deutsch": "de",
 }  # fmt: skip
 _CONTACT_KEYS = frozenset(
-    {"reply", "facts", "escalate", "language", "state", "quote", "no_reply_needed"}
+    {
+        "reply",
+        "facts",
+        "escalate",
+        "language",
+        "state",
+        "quote",
+        "no_reply_needed",
+        "about_plans",  # asked for only on the platform's own attendant
+    }
 )
 _MESSAGE_ID = re.compile(r"^msg_[0-9a-f]{32}$")
 _CONSOLE_KEYS = frozenset({"reply", "command", "drafts", "read_pages", "remember"})
@@ -126,6 +141,8 @@ class Decision:
     #: The model says the customer only closed the conversation. Honoured only behind
     #: ``closing.closes_conversation``; without it, a reply of null still hands the customer over.
     no_reply_needed: bool = False
+    #: The platform's own attendant only: the model says whether this is about price or plans.
+    about_plans: bool | None = None
     #: Console only: pages of the allowed list to read before answering, and what to keep.
     read_pages: tuple[str, ...] = ()
     remember: tuple[Remember, ...] = ()
@@ -365,8 +382,16 @@ def parse_decision(role: Role, raw: str) -> Decision:
         raise InvalidDecision('"no_reply_needed" must be true, false or null')
     if reply is not None and not reply.strip():
         reply = None  # an empty reply is no reply: silence is only ever asked for in words
+    about = data.get("about_plans")
     return Decision(
-        reply, tuple(facts), escalation, language, state, quote=quote, no_reply_needed=bool(silent)
+        reply,
+        tuple(facts),
+        escalation,
+        language,
+        state,
+        quote=quote,
+        no_reply_needed=bool(silent),
+        about_plans=about if isinstance(about, bool) else None,
     )
 
 
@@ -879,6 +904,43 @@ class _Context:
         )
 
 
+def _without_a_price(
+    ws: Workspace,
+    item: WorkItem,
+    key: ContactKey,
+    decision: Decision,
+    escalating: bool,
+    page: str,
+) -> tuple[str | None, bool]:
+    """The fixed words that replace the model's reply on the platform's own attendant (``None``:
+    keep it), and whether the conversation also goes to a person."""
+    lang = customer_lang(ws, key)
+    worded = decision.about_plans is True or talks_about_price(decision.reply or "")
+    # the customer spoke of money and the answer seems not to: it cannot be checked, and it may be
+    # a problem the pricing page would not solve
+    unsure = not worded and (
+        decision.about_plans is None or talks_about_price("\n".join(_asked(ws, key, item)))
+    )
+    if not worded and not unsure:
+        return None, False
+    if decision.state == "do_not_contact":
+        return t("dnc_default", lang), False
+    if escalating or unsure:
+        return t("handoff_default", lang), not escalating
+    return t("pricing_page", lang, url=page), False
+
+
+def _asked(ws: Workspace, key: ContactKey, item: WorkItem) -> list[str]:
+    """Whatever is held of the messages this turn answers, a preview included: enough to tell
+    what they are about."""
+    wanted = set(item.event_ids)
+    return [
+        ln.text
+        for ln in read_lines(ws, key)
+        if ln.event_id in wanted and ln.role == "contact" and ln.text
+    ]
+
+
 def _unanswered_texts(ws: Workspace, key: ContactKey, item: WorkItem) -> list[str]:
     """What the customer wrote in the messages this turn answers, as stored.
 
@@ -971,6 +1033,15 @@ def apply_contact_decision(
         # a reply of null hands the customer over; so does a silence the words did not allow
         reason = "reason_silence_refused" if silence else "reason_empty_decision"
         escalation = Escalation(t(reason, lang), "", "normal")
+
+    # Turbo Notify's own attendant never words a price: the pricing page is named by this code
+    page = own_platform(load_config(ws))
+    if page and decision.reply:
+        words, handing = _without_a_price(ws, item, key, decision, escalation is not None, page)
+        if words is not None:
+            decision = replace(decision, reply=words)
+        if handing:
+            escalation = Escalation(t("reason_price_unsure", lang), "", "normal")
 
     if decision.state == "do_not_contact":
         save_state(
