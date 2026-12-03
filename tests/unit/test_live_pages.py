@@ -444,3 +444,56 @@ def test_the_whole_fetch_has_a_deadline_wherever_it_stalls(
 def test_a_letter_that_grows_when_lowered_loses_nothing(letters: int) -> None:
     page = f"<main><p>{'İ' * letters}</p><STYLE>x</style><script>y</SCRIPT><p>PRICE 10</p></main>"
     assert live.page_text(page) == f"{'İ' * letters}\nPRICE 10"
+
+
+def _resolves_to(monkeypatch: pytest.MonkeyPatch, *addresses: str) -> None:
+    def getaddrinfo(host: str, port: int, **kwargs: object) -> list[tuple[object, ...]]:
+        return [(2, 1, 6, "", (address, port)) for address in addresses]
+
+    monkeypatch.setattr(live.socket, "getaddrinfo", getaddrinfo)
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [
+        ("127.0.0.1",),
+        ("10.0.0.5",),
+        ("192.168.1.10",),
+        ("169.254.169.254",),
+        ("100.64.0.1",),
+        ("0.0.0.0",),
+        ("224.0.0.1",),
+        ("::1",),
+        ("fe80::1%en0",),
+        ("fd00::1",),
+        ("::ffff:127.0.0.1",),
+        ("93.184.216.34", "127.0.0.1"),
+    ],
+)
+def test_a_name_that_points_inside_is_never_connected(
+    monkeypatch: pytest.MonkeyPatch, addresses: tuple[str, ...]
+) -> None:
+    connected: list[object] = []
+    _resolves_to(monkeypatch, *addresses)
+    monkeypatch.setattr(live.socket, "create_connection", lambda *a: connected.append(a))
+    monkeypatch.setattr(live.urllib.request, "getproxies", dict)
+    with pytest.raises(live.Unreadable, match="not a public address"):
+        live.http_get(PRICING)
+    assert connected == []
+
+
+def test_the_connection_goes_to_the_address_that_was_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connected: list[tuple[str, int]] = []
+
+    def create_connection(target: tuple[str, int], timeout: float) -> None:
+        connected.append(target)
+        raise OSError("stop here")
+
+    _resolves_to(monkeypatch, "93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946")
+    monkeypatch.setattr(live.socket, "create_connection", create_connection)
+    monkeypatch.setattr(live.urllib.request, "getproxies", dict)
+    with pytest.raises(live.Unreadable):
+        live.http_get(PRICING)
+    assert connected == [("93.184.216.34", 443), ("2606:2800:220:1:248:1893:25c8:1946", 443)]
