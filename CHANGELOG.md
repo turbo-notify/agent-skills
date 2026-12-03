@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.8.0
+
+Hand a conversation back and say what to do, with one tap or one line.
+
+- `/devolver 1 ofereça entrega na quinta` (`/handback 1 offer delivery on Thursday`): the assistant follows your instruction in its own words, never quotes it, and only for that conversation, for 24 hours.
+- The notices that ask you to hand a conversation back now come with a **Back to assistant** button, as do the answers to `/assumir` and to pausing one conversation, and `/fila` when one person is waiting. Tap it and send the command that is already written; add your instruction if you want.
+- The command that gives a conversation back is now `/devolver` in Portuguese and `/handback` in English. `/retomar`, `/resume`, `/encerrar` and `/close` still work.
+- New `/ativar` (`/unpause`) lifts the general pause and nothing else.
+- `/publico` no longer publishes something taught long ago or by someone else without its name.
+- Teaching a subject again adds to it instead of replacing it, and customers keep hearing the published version until you publish the addition.
+- `/interno <subject>` hides a published subject and `/publico <subject>` brings it back as customers heard it, without the team's notes. Newer text published on a hidden subject replaces the old one, which stays with the team.
+- Something taught and never finished with `/pronto` could come out later together with another teaching of the same subject. It now stays with the team, and the assistant says so.
+- Lists of customers written with "e", "and", signs or line breaks are no longer read as one customer plus an instruction.
+- Deleting says what will be deleted: the file, the customer or the administrator.
+- `/assumir` and `/pausar` accept the position shown by `/fila` and the whole name; a few digits of a number no longer pick a customer.
+- `/ajuda` is short; `/ajuda tudo` shows everything. `/resumo` now shows the same as `/status`.
+
 ## 1.7.3
 
 - The virtual attendant talks at the customer's level even when your knowledge is written like a brochure or a manual: everyday words about what they can do, no jargon they did not use, no list of everything you offer. It asks what they want to do, with a few examples your knowledge supports. A technical question still gets a technical answer.

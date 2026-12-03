@@ -60,17 +60,56 @@ def write_knowledge(
         target = ws.path("knowledge", relative)
     except PathEscapeError as error:
         raise InvalidKnowledgePath(name) from error
+    hidden = hidden_under(ws, name) if visibility == "public" else None
+    if hidden is not None:  # newer text replaces what was hidden: that one is the team's now
+        keep_for_the_team(ws, name.removesuffix(".md"), hidden)
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     target.chmod(0o600)
+    _write_listed(ws, relative, " ".join(description.split())[:120])
+    return relative
+
+
+def _listing(ws: Workspace) -> list[str]:
     index = _index(ws)
-    lines = index.read_text(encoding="utf-8").splitlines() if index.exists() else []
-    lines = [ln for ln in lines if not ln.startswith(f"- {relative}:")]
-    lines.append(f"- {relative}: {' '.join(description.split())[:120]}")
+    return index.read_text(encoding="utf-8").splitlines() if index.exists() else []
+
+
+def _write_listed(ws: Workspace, path: str, description: str | None) -> None:
+    """List ``path`` with ``description``, or take it off the list when there is none."""
+    lines = [ln for ln in _listing(ws) if not ln.startswith(f"- {path}:")]
+    if description is not None:
+        lines.append(f"- {path}: {description}")
+    index = _index(ws)
     index.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     index.write_text("\n".join(lines) + "\n", encoding="utf-8")
     index.chmod(0o600)
-    return relative
+
+
+def hidden_under(ws: Workspace, name: str) -> Path | None:
+    """Text that was hidden from customers under this name, whatever the capitals."""
+    folder = ws.path("knowledge", "internal", "_hidden", "x").parent
+    return next((p for p in folder.glob("*.md") if p.name.casefold() == name.casefold()), None)
+
+
+def keep_for_the_team(ws: Workspace, slug: str, source: Path, *, titled: bool = True) -> None:
+    """Add what ``source`` says to the internal file of the subject, and remove ``source``.
+    A knowledge file starts with its title; what a person typed does not."""
+    said = source.read_text(encoding="utf-8").strip("\n").split("\n")
+    if titled and said and said[0].startswith("# "):  # any other heading is part of the text
+        said = said[1:]
+    lines = "".join(f"{line}\n" for line in said if line.strip())
+    team = ws.path("knowledge", "internal", f"{slug}.md")
+    before = team.read_text(encoding="utf-8").rstrip("\n") if team.is_file() else f"# {slug}"
+    team.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    team.write_text(f"{before}\n{lines}", encoding="utf-8")
+    team.chmod(0o600)
+    gone = source.relative_to(ws.path("knowledge", "x").parent).as_posix()
+    source.unlink()
+    _write_listed(ws, gone, None)
+    if not any(ln.startswith(f"- internal/{slug}.md:") for ln in _listing(ws)):
+        first = (lines.strip().splitlines() or [""])[0][:60]
+        _write_listed(ws, f"internal/{slug}.md", f"{slug}: {first}")
 
 
 #: The files a new workspace starts with: they say how to behave, nothing about the business.

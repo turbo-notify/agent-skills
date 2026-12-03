@@ -101,7 +101,7 @@ def test_an_undelivered_notice_about_a_stopped_conversation_carries_the_command(
     save_state(ws, ANA, record.__class__(**{**record.__dict__, "state": state}))
     actions = hand_over_undelivered(ws, f.ANA, "k1", "contact_quota_exceeded", LATER)
     texts = " ".join(getattr(a, "text", "") for a in actions)
-    assert f"/retomar {f.ANA}" in texts
+    assert f"/devolver {f.ANA}" in texts
 
 
 def test_an_undelivered_notice_never_offers_to_resume_an_opt_out(tmp_path: Path) -> None:
@@ -111,7 +111,7 @@ def test_an_undelivered_notice_never_offers_to_resume_an_opt_out(tmp_path: Path)
     assert load_state(ws, ANA).state is ContactState.DO_NOT_CONTACT
     actions = hand_over_undelivered(ws, f.ANA, "k1", "contact_quota_exceeded", LATER)
     texts = " ".join(getattr(a, "text", "") for a in actions)
-    assert "não foi entregue" in texts and "/retomar" not in texts
+    assert "não foi entregue" in texts and "/devolver" not in texts
 
 
 # --- D12: the account room --------------------------------------------------------------

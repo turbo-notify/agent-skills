@@ -120,7 +120,13 @@ class FakeApi:
         return self.texts.get(message_id)
 
     def send(
-        self, number_ref: str, to: str, text: str, key: str, quote: Optional[str] = None
+        self,
+        number_ref: str,
+        to: str,
+        text: str,
+        key: str,
+        quote: Optional[str] = None,
+        button: Optional[dict[str, str]] = None,
     ) -> None:
         self.sent.append(Sent(to, text, key, quote))
 

@@ -4,6 +4,7 @@
     poetry run python -m evals.attendant run --set language --label again
     poetry run python -m evals.attendant run --set refusal --label refusals
     poetry run python -m evals.attendant run --set offers --label offers
+    poetry run python -m evals.attendant run --set guidance --label guidance
     poetry run python -m evals.attendant report --run evals/attendant/results/<folder>
     poetry run python -m evals.attendant rescore --run evals/attendant/results/<folder>
 
@@ -23,14 +24,14 @@ from pathlib import Path
 from typing import Any, Optional
 
 from evals.attendant import cases as fixtures
-from evals.attendant import harness, offers, refusal, report
+from evals.attendant import guidance, harness, offers, refusal, report
 from tn_assist import __version__ as helper_version
 
 RESULTS = Path(__file__).resolve().parent / "results"
 STEP_CASE = timedelta(minutes=1)
 #: A conversation advances twelve minutes per turn: no catch-up alarm (30 min), no reply cap (6/h).
 STEP_CONVERSATION = timedelta(minutes=12)
-SETS = ("all", "no-invention", "controls", "language", "refusal", "offers")
+SETS = ("all", "no-invention", "controls", "language", "refusal", "offers", "guidance")
 
 
 def _line(path: Path, record: dict[str, Any]) -> None:
@@ -88,7 +89,7 @@ def run(args: argparse.Namespace) -> int:
     label = args.label or "run"
     out = Path(args.out) if args.out else RESULTS / f"{date.today().isoformat()}-{label}"
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("cases.jsonl", "turns.jsonl", "refusals.jsonl", "offers.jsonl"):
+    for name in ("cases.jsonl", "turns.jsonl", "refusals.jsonl", "offers.jsonl", "guidance.jsonl"):
         (out / name).write_text("", encoding="utf-8")
 
     meta = {
@@ -156,6 +157,16 @@ def run(args: argparse.Namespace) -> int:
                 probe, shop, timeout=args.timeout, model=args.model, env=env
             )
             _line(out / "offers.jsonl", record)
+            print(f"  {record['verdict']} {record['problems']}", flush=True)
+    if args.set in ("all", "guidance"):
+        for told in guidance.SCENARIOS:
+            if wanted and told.id not in wanted:
+                continue
+            print(f"guidance {told.id}", flush=True)
+            record = guidance.run_scenario(
+                told, shop, timeout=args.timeout, model=args.model, env=env
+            )
+            _line(out / "guidance.jsonl", record)
             print(f"  {record['verdict']} {record['problems']}", flush=True)
     summary = report.write_reports(out, meta)
     print(json.dumps(summary, ensure_ascii=False, indent=2))

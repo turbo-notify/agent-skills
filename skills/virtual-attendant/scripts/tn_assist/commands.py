@@ -31,8 +31,12 @@ _ALIASES: dict[str, str] = {
     "queue": "queue",
     "enviar": "send",
     "send": "send",
-    "resumo": "digest",
-    "digest": "digest",
+    # one answer for the situation: /resumo and /digest are the status
+    "resumo": "status",
+    "digest": "status",
+    "devolver": "resume",
+    "handback": "resume",
+    # earlier names, kept working
     "retomar": "resume",
     "resume": "resume",
     "encerrar": "resume",
@@ -65,6 +69,8 @@ _ALIASES: dict[str, str] = {
     "sources": "sources",
     "pausar": "pause",
     "pause": "pause",
+    "ativar": "activate",
+    "unpause": "activate",
     "esquecer": "forget",
     "forget": "forget",
     "modo": "mode",
@@ -80,7 +86,7 @@ _ALIASES: dict[str, str] = {
 _BOTH = frozenset({"admin", "attendant"})
 _ADMIN = frozenset({"admin"})
 AUTHORIZATION: dict[str, frozenset[str]] = {
-    **{n: _BOTH for n in ("help", "status", "queue", "send", "digest", "resume", "takeover")},
+    **{n: _BOTH for n in ("help", "status", "queue", "send", "resume", "takeover")},
     **{n: _BOTH for n in ("contact", "thread", "note")},
     **{
         n: _ADMIN
@@ -97,6 +103,7 @@ AUTHORIZATION: dict[str, frozenset[str]] = {
             "save",
             "sources",
             "pause",
+            "activate",
             "forget",
             "mode",
             "policy",
@@ -113,6 +120,8 @@ class Command:
     args: tuple[str, ...]
     raw: str
     tail: str = ""
+    #: The message could not be read whole: free text in it must not be used.
+    cut: bool = False
 
     @property
     def rest(self) -> str:
@@ -148,7 +157,7 @@ def parse_command(text: str) -> Command | None:
 
 
 _READ_ONLY = frozenset(
-    {"help", "status", "queue", "digest", "contact", "thread", "contacts", "admins", "policy"}
+    {"help", "status", "queue", "contact", "thread", "contacts", "admins", "policy"}
 )
 
 

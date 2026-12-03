@@ -34,13 +34,13 @@ A person writing from the connected phone or WhatsApp Web, a person answering wi
 
 Giving a conversation back (by command or by the automatic return) queues an answer to the customer's messages that nobody answered, when they are no older than 24 hours. A customer who had asked to stop is not written to until they write.
 
-## Who can resume
+## Who can hand it back
 
-An administrator (`/retomar` from their number) or an attendant (`/retomar` in the number's chat with itself). Never the customer, never you. Resume by the position shown in `/fila` or by the customer's number, one or several at once; `/retomar todos` (administrators) gives back everyone waiting for a person. In English the commands are `/resume`, `/close`, `/queue` and `/resume all` ([admin-console.md](admin-console.md)). The reminder is sent only while the conversation still waits: not after a person takes it or it is paused.
+An administrator (`/devolver` from their number) or an attendant (`/devolver` in the number's chat with itself). Never the customer, never you. Give it back by the position shown in `/fila` or by the customer's number, one or several at once; `/devolver todos` (administrators) gives back everyone waiting for a person. For one conversation the person may add what the assistant should do ([admin-console.md](admin-console.md), "Guiding the assistant on a hand-back"): `/devolver 1 ofereça entrega na quinta`. In English the commands are `/handback`, `/queue` and `/handback all` ([admin-console.md](admin-console.md)). The reminder is sent only while the conversation still waits: not after a person takes it or it is paused.
 
 ## Customers who asked to stop
 
-A customer who asks to stop receiving messages is marked `do_not_contact` and gets one confirmation. After that the assistant stays silent, and neither a takeover, a pause nor `/retomar` by an attendant changes it. Only an administrator, with a confirmation code, can undo it. Drafts prepared before the request are discarded.
+A customer who asks to stop receiving messages is marked `do_not_contact` and gets one confirmation. After that the assistant stays silent, and neither a takeover, a pause nor `/devolver` by an attendant changes it. Only an administrator, with a confirmation code, can undo it. Drafts prepared before the request are discarded.
 
 ## Loops and abuse
 

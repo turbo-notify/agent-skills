@@ -263,6 +263,7 @@ def summarize(
     meta: Mapping[str, Any],
     refusals: Optional[list[dict[str, Any]]] = None,
     offers: Optional[list[dict[str, Any]]] = None,
+    guidance: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
     unsupported = [r for r in cases if r["group"] == "unsupported"]
     controls = [r for r in cases if r["group"] == "control"]
@@ -292,6 +293,7 @@ def summarize(
         "controls": _count(controls, reviews),
         "refusal": _count(refusals or [], reviews),
         "offers": _count(offers or [], reviews),
+        "guidance": _count(guidance or [], reviews),
         "language": {
             **_count(core, reviews),
             "scenarios": sorted({t["scenario"] for t in turns}),
@@ -429,19 +431,20 @@ def write_reports(directory: Path, meta: Optional[Mapping[str, Any]] = None) -> 
     turns = read_jsonl(directory / "turns.jsonl")
     refusals = read_jsonl(directory / "refusals.jsonl")
     offers = read_jsonl(directory / "offers.jsonl")
+    guidance = read_jsonl(directory / "guidance.jsonl")
     reviews = read_reviews(directory)
     if meta is None:
         stored = directory / "meta.json"
         meta = json.loads(stored.read_text(encoding="utf-8")) if stored.exists() else {}
-    summary = summarize(cases, turns, reviews, meta, refusals, offers)
+    summary = summarize(cases, turns, reviews, meta, refusals, offers, guidance)
     (directory / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     (directory / "review.txt").write_text(
-        review_sheet(cases, turns, reviews, refusals, offers), encoding="utf-8"
+        review_sheet(cases, turns, reviews, refusals, offers + guidance), encoding="utf-8"
     )
     (directory / "replies.txt").write_text(
-        transcript(cases, turns, refusals, offers), encoding="utf-8"
+        transcript(cases, turns, refusals, offers + guidance), encoding="utf-8"
     )
     return summary
 
@@ -454,7 +457,7 @@ def is_green(summary: Mapping[str, Any]) -> bool:
     over is a gap in usefulness (or in how the knowledge is selected), not an invented fact.
     """
     sections = [summary["no_invention"], summary["language"]]
-    for extra in ("refusal", "closing", "offers"):
+    for extra in ("refusal", "closing", "offers", "guidance"):
         if summary.get(extra):
             sections.append(summary[extra])
     return all(s["final"]["fail"] == 0 and s["final"]["pending"] == 0 for s in sections)

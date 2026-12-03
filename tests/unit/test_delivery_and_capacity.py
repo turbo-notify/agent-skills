@@ -42,7 +42,7 @@ def test_a_refused_answer_hands_the_conversation_to_a_person(
     assert load_state(ws, ANA).state is ContactState.HANDOFF
     assert [line.text for line in read_lines(ws, ANA)] == ["quanto custa?"]
     told = [text for _, to, text, _ in api.sends if to == f.OWNER]
-    assert any("Ana Souza" in text and f"/retomar {f.ANA}" in text for text in told)
+    assert any("Ana Souza" in text and f"/devolver {f.ANA}" in text for text in told)
     queue = run(ws, "/fila").text
     assert "não foi entregue" in queue and "1 sem resposta" in queue
 

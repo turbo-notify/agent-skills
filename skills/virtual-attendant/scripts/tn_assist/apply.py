@@ -27,6 +27,7 @@ from tn_assist.egress import (
     check_egress,
     talks_about_price,
 )
+from tn_assist.guidance import current, keep
 from tn_assist.i18n import STRINGS, t
 from tn_assist.memory import (
     AUTO_RESUME_MIN_MINUTES,
@@ -79,6 +80,8 @@ _MESSAGE_ID = re.compile(r"^msg_[0-9a-f]{32}$")
 _CONSOLE_KEYS = frozenset({"reply", "command", "drafts", "read_pages", "remember"})
 #: A draft is a chat message a person reads whole before sending it.
 MAX_DRAFT_CHARS = 1500
+#: The longest text WhatsApp accepts in a message that carries a button.
+BUTTON_BODY_MAX = 1024
 MAX_DRAFTS = 5
 _BAD_DRAFT = (
     f'"drafts" must be a list of at most {MAX_DRAFTS} objects with exactly "to" (the number) and '
@@ -187,11 +190,14 @@ class Draft:
 @dataclass(frozen=True)
 class NotifyAdmins:
     text: str
+    #: The conversation this notice asks to hand back: delivery adds the button for it.
+    resume: str | None = None
 
 
 @dataclass(frozen=True)
 class NotifySelfChat:
     text: str
+    resume: str | None = None
 
 
 @dataclass(frozen=True)
@@ -211,6 +217,8 @@ class Say:
     kept: str | None = None
     #: The console proposal this message asks about: a yes counts only after it has arrived.
     arms: str | None = None
+    #: The one conversation this answer offers to hand back.
+    resume: str | None = None
 
 
 @dataclass(frozen=True)
@@ -601,8 +609,16 @@ def _last_inbound(ws: Workspace, key: ContactKey) -> str:
 _PLATFORM_LABEL = re.compile(r"\[[^\]\n]{0,40}\]")
 
 
-def _notices(text: str) -> list[Action]:
-    return [NotifyAdmins(text), NotifySelfChat(text)]
+def _notices(text: str, resume: ContactKey | None = None) -> list[Action]:
+    back = str(resume) if resume else None
+    return [NotifyAdmins(text, back), NotifySelfChat(text, back)]
+
+
+def _fit_button(build: Callable[[str], str], summary: str) -> str:
+    """A notice that must stay short enough for its button gives up part of the summary."""
+    text = build(summary)
+    over = len(text) - BUTTON_BODY_MAX
+    return text if over <= 0 else build(summary[: max(0, len(summary) - over - 1)] + "…")
 
 
 # --- state machine ----------------------------------------------------------------------
@@ -661,6 +677,7 @@ def resume_contact(
     opted_out = load_state(ws, key).state is ContactState.DO_NOT_CONTACT
     if opted_out and not override_opt_out:
         raise OptedOut(str(key))
+    keep(ws, key, "", by=by, now=now)
     record = replace(
         load_state(ws, key),
         state=ContactState.ACTIVE,
@@ -777,7 +794,7 @@ def _pause(
         ws, key, replace(record, state=ContactState.PAUSED, reason=reason_key, since=utc_iso(now))
     )
     return _notices(
-        t("contact_paused", lang, number=str(key), reason=t(f"reason_{reason_key}", lang))
+        t("contact_paused", lang, number=str(key), reason=t(f"reason_{reason_key}", lang)), key
     )
 
 
@@ -800,17 +817,20 @@ def _open_escalation(
             "last_reminder_at": None,
         },
     )
-    return _notices(
-        t(
+    name, last = _display_name(ws, key), _last_inbound(ws, key)
+
+    def notice(summary: str) -> str:
+        return t(
             "escalation_notice",
             lang,
-            name=_display_name(ws, key),
+            name=name,
             number=str(key),
             reason=esc.reason,
-            summary=esc.summary,
-            last=_last_inbound(ws, key),
+            summary=summary,
+            last=last,
         )
-    )
+
+    return _notices(_fit_button(notice, esc.summary), key)
 
 
 def hand_over_undelivered(
@@ -832,7 +852,8 @@ def hand_over_undelivered(
     back = _notices(
         t("not_delivered_notice", lang, name=name, number=str(key), cause=shown)
         + "\n"
-        + t("resume_hint", lang, number=str(key))
+        + t("resume_hint", lang, number=str(key)),
+        key,
     )
     if record.state is ContactState.PAUSED:
         return back
@@ -912,7 +933,8 @@ def due_reminders(ws: Workspace, now: datetime) -> list[Action]:
                     name=_display_name(ws, key),
                     number=str(key),
                     hours=str(policy.handoff_reminder_hours),
-                )
+                ),
+                key,
             )
     return actions
 
@@ -1166,6 +1188,8 @@ def apply_contact_decision(
     if not answerable(ws, key):
         return []
     waiting = record.state is ContactState.HANDOFF
+    # what the team said to do may be said to this customer; every other check stays
+    published = "\n".join(part for part in (published, current(ws, key, now)) if part)
     ctx = _Context(ws, key, item, now, mode, guard, quote=decision.quote, published=published)
     policy = Policy.load(ws)
     lang = _lang(ws)

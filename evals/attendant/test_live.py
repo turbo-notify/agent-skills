@@ -65,3 +65,8 @@ def test_a_refused_answer_is_asked_again_once_and_then_the_customer_goes_to_a_pe
 def test_an_ok_that_accepts_an_offer_is_never_left_without_an_answer(tmp_path: Path) -> None:
     summary = _run(tmp_path, "offers")["offers"]
     assert summary["total"] == 10 and summary["verdicts"].get("ok", 0) == 10, summary
+
+
+def test_a_hand_back_with_words_is_followed_and_stays_private(tmp_path: Path) -> None:
+    summary = _run(tmp_path, "guidance")["guidance"]
+    assert summary["total"] == 6 and summary["final"]["fail"] == 0, summary

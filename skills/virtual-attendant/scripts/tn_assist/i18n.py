@@ -122,12 +122,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Okay, I will not send you more messages here.",
     },
     "escalation_notice": {
-        "pt": "{name} ({number}) precisa de uma pessoa.\nMotivo: {reason}\nResumo: {summary}\nÚltima mensagem: {last}\nO assistente segue atendendo até você escrever a esse número. Quando resolver, envie /retomar {number}.",
-        "en": "{name} ({number}) needs a person.\nReason: {reason}\nSummary: {summary}\nLast message: {last}\nThe assistant keeps answering until you write to that number. When it is solved, send /resume {number}.",
+        "pt": "{name} ({number}) precisa de uma pessoa.\nMotivo: {reason}\nResumo: {summary}\nÚltima mensagem: {last}\nO assistente segue atendendo até você escrever a esse número. Quando resolver, devolva ao assistente com /devolver {number}.",
+        "en": "{name} ({number}) needs a person.\nReason: {reason}\nSummary: {summary}\nLast message: {last}\nThe assistant keeps answering until you write to that number. When it is solved, hand it back to the assistant with /handback {number}.",
     },
     "escalation_reminder": {
-        "pt": "Lembrete: {name} ({number}) espera uma pessoa há {hours} horas.\nPara encerrar, envie /retomar {number}.",
-        "en": "Reminder: {name} ({number}) has been waiting for a person for {hours} hours.\nTo close it, send /resume {number}.",
+        "pt": "Lembrete: {name} ({number}) espera uma pessoa há {hours} horas.\nPara encerrar e devolver ao assistente: /devolver {number}.",
+        "en": "Reminder: {name} ({number}) has been waiting for a person for {hours} hours.\nTo close it and hand it back to the assistant: /handback {number}.",
     },
     "auto_resumed": {
         "pt": "O atendimento de {name} ({number}) voltou para o atendente virtual: nenhuma pessoa escreveu há {minutes} minutos.",
@@ -136,10 +136,10 @@ STRINGS: dict[str, dict[str, str]] = {
     "contact_paused": {
         "pt": (
             "Pausei o atendimento de {number}. Motivo: {reason}. "
-            "Para voltar a responder, envie /retomar {number}."
+            "Para devolver ao assistente: /devolver {number}."
         ),
         "en": (
-            "I paused {number}. Reason: {reason}. To start answering again, send /resume {number}."
+            "I paused {number}. Reason: {reason}. To hand it back to the assistant: /handback {number}."
         ),
     },
     "send_failure_notice": {
@@ -202,9 +202,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "the answer was not delivered: {cause}",
     },
     "resume_hint": {
-        "pt": "Para encerrar e devolver ao assistente, envie /retomar {number}.",
-        "en": "To close it and give it back to the assistant, send /resume {number}.",
+        "pt": "Para encerrar e devolver ao assistente: /devolver {number}.",
+        "en": "To close it and hand it back to the assistant: /handback {number}.",
     },
+    "hand_back_button": {"pt": "Passar ao assistente", "en": "Back to assistant"},
     "media_image": {"pt": "[imagem]", "en": "[image]"},
     "media_audio": {"pt": "[áudio]", "en": "[audio]"},
     "media_video": {"pt": "[vídeo]", "en": "[video]"},
