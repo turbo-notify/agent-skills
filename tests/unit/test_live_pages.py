@@ -9,6 +9,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -270,16 +271,42 @@ def test_without_a_site_the_console_is_told_it_cannot_read_pages(tmp_path: Path)
     assert "## Pages you may read" not in prompt and '"read_pages"' not in prompt
 
 
-def test_a_customer_turn_has_no_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_customer_turn_reads_a_page_before_answering(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     web = Web()
     monkeypatch.setattr("tn_assist.runner.open_view", lambda ws, now: live.open_view(ws, now, web))
+    monkeypatch.setattr(
+        "tn_assist.runner.read_pages",
+        lambda ws, view, wanted, now: live.read_pages(ws, view, wanted, now, web),
+    )
     rig = Rig(tmp_path, live_pages=[SITE])
     raw = f.inbound_text(preview="Quanto custa?", created_at=rig._stamp())
     rig.api.add(raw)
     rig.api.texts[raw["data"]["id"]] = "Quanto custa?"
+    seen: list[str] = []
+
+    def answer(child: Any) -> str:
+        seen.append(child.stdin)
+        if len(seen) == 1:
+            return json.dumps({"reply": None, "escalate": None, "read_pages": [listed[0]]})
+        return json.dumps({"reply": "Segundo a documentação, funciona assim."})
+
+    listed = live.open_view(rig.ws, rig.at, web).listed
+    rig.cycle(answer)
+    assert len(seen) == 2
+    assert "Pages you may read" in seen[0]
+    assert "Pages you read" in seen[1]
+
+
+def test_a_customer_turn_without_allowed_pages_mentions_none(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    raw = f.inbound_text(preview="Quanto custa?", created_at=rig._stamp())
+    rig.api.add(raw)
+    rig.api.texts[raw["data"]["id"]] = "Quanto custa?"
     harness = rig.cycle(FakeHarness())
-    assert web.asked == []
     assert "Pages you" not in harness.children[0].stdin
+    assert "read_pages" not in harness.children[0].stdin
 
 
 def test_the_command_line_sets_the_sites(

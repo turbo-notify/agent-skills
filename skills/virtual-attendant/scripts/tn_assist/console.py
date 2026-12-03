@@ -178,6 +178,16 @@ def _snapshot_path(ws: Workspace) -> Path:
     return ws.path("queue-view.json")
 
 
+def single_target(ws: Workspace, cmd: Command) -> ContactKey | None:
+    """The one customer a command points at now; ``None`` for everyone, several, none or unsure."""
+    if not cmd.args or _fold(cmd.args[0]).rstrip(".") in _EVERYONE:
+        return None
+    targets = _targets(ws, cmd.tail)
+    if len(targets) != 1:
+        return None
+    return _resolve(ws, targets[0])[0]
+
+
 def _resolve(ws: Workspace, arg: str) -> tuple[ContactKey | None, str | None]:
     """A queue position (from the last /fila), a number or part of a name."""
     if arg.isdigit() and len(arg) <= 3:
@@ -338,12 +348,14 @@ def _resumed_line(ws: Workspace, key: ContactKey) -> str:
     return f"{line} · {t('unanswered_count', lang, count=str(count))}" if count else line
 
 
-def _after_resume(ws: Workspace, keys: list[ContactKey]) -> list[str]:
+def _after_resume(ws: Workspace, keys: list[ContactKey], answering: set[str]) -> list[str]:
     """What the person should expect now: when the assistant answers, and what was left behind."""
     lang = _lang(ws)
     paused = bool(load_config(ws).get("paused"))
     lines = [t("resume_still_paused" if paused else "resume_all_next", lang)]
-    left = [key for key in keys if unanswered(ws, key)]
+    if answering:
+        lines.append(t("answering_left", lang))
+    left = [key for key in keys if unanswered(ws, key) and str(key) not in answering]
     if left:
         lines.append(t("unanswered_hint", lang, number=str(left[0])))
     return lines
@@ -359,6 +371,7 @@ def _resume_all(ws: Workspace, actor: str, now: datetime) -> CommandResult:
         config["paused"] = False
         save_config(ws, config)
     back: list[ContactKey] = []
+    answering: set[str] = set()
     stays: list[str] = []
 
     def stay(key: ContactKey, reason: str) -> None:
@@ -368,7 +381,8 @@ def _resume_all(ws: Workspace, actor: str, now: datetime) -> CommandResult:
     for entry in queue_entries(ws):
         key = ContactKey.parse(entry.contact)
         if entry.state is ContactState.HANDOFF:
-            resume_contact(ws, key, by=actor, now=now)
+            if resume_contact(ws, key, by=actor, now=now):
+                answering.add(str(key))
             back.append(key)
         elif entry.state is ContactState.PAUSED:
             stay(key, why(entry, lang))
@@ -380,7 +394,7 @@ def _resume_all(ws: Workspace, actor: str, now: datetime) -> CommandResult:
     if back:
         lines.append(t("resume_all_back", lang))
         lines += _listing(ws, [_resumed_line(ws, key) for key in back])
-        lines += _after_resume(ws, back)
+        lines += _after_resume(ws, back, answering)
     else:
         lines.append(t("resume_all_nobody", lang))
     if stays:
@@ -393,6 +407,7 @@ def _resume_many(
 ) -> CommandResult:
     lang = _lang(ws)
     done: list[ContactKey] = []
+    answering: set[str] = set()
     refused: list[str] = []
     for key in keys:
         if load_state(ws, key).state is ContactState.DO_NOT_CONTACT:
@@ -400,13 +415,14 @@ def _resume_many(
             text = "resume_alone" if role == "admin" else "dnc_admin_only"
             refused.append(t(text, lang, name=_name(ws, key), number=str(key)))
             continue
-        resume_contact(ws, key, by=actor, now=now)
+        if resume_contact(ws, key, by=actor, now=now):
+            answering.add(str(key))
         done.append(key)
     lines: list[str] = []
     if done:
         lines.append(t("resume_all_back", lang))
         lines += _listing(ws, [_resumed_line(ws, key) for key in done])
-        lines += _after_resume(ws, done)
+        lines += _after_resume(ws, done, answering)
     return CommandResult("\n".join(lines + refused))
 
 
@@ -455,14 +471,18 @@ def _resume(
             t("confirm_resume", lang, name=_name(ws, key), number=str(key), code=code)
         )
     try:
-        resume_contact(ws, key, by=actor, now=now, override_opt_out=opted_out and confirmed)
+        answering = resume_contact(
+            ws, key, by=actor, now=now, override_opt_out=opted_out and confirmed
+        )
     except OptedOut:
         return CommandResult(t("dnc_admin_only", lang, name=_name(ws, key)))
     lines = [t("resume_done", lang, name=_name(ws, key))]
     if load_config(ws).get("paused"):
         lines.append(t("resume_still_paused", lang))
     count = unanswered(ws, key)
-    if count:
+    if answering:
+        lines.append(t("answering_left", lang))
+    elif count:
         lines.append(t("unanswered_count", lang, count=str(count)))
         lines.append(t("unanswered_hint", lang, number=str(key)))
     return CommandResult("\n".join(lines))

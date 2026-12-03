@@ -331,7 +331,9 @@ def quotes_another_customer(ws: Workspace, text: str, *, contact: ContactKey) ->
     return any(count == 1 for count in told.values())
 
 
-def check_egress(ws: Workspace, text: str, *, contact: ContactKey) -> EgressVerdict:
+def check_egress(
+    ws: Workspace, text: str, *, contact: ContactKey, published: str = ""
+) -> EgressVerdict:
     reasons: set[str] = set()
     platform_itself = bool(own_platform(load_config(ws)))
     # before normalizing, which joins the lines the numbering of a list is found by
@@ -347,7 +349,12 @@ def check_egress(ws: Workspace, text: str, *, contact: ContactKey) -> EgressVerd
     public_text = _normalize(public_text)
     allowed_digits = {_canonical(d) for d in _digit_runs(public_text + " " + own_text)}
     allowed_digits.add(str(contact))
-    allowed_mail = {m.lower() for m in _EMAIL.findall(public_text + " " + own_text)}
+    # A page of the business's site, read for this turn, is public: its figures, addresses and
+    # sentences may be repeated. It never opens another customer's number or name: a page can
+    # carry words of strangers, which the knowledge the business wrote does not.
+    published = _normalize(published)
+    page_digits = {_canonical(d) for d in _digit_runs(published)}
+    allowed_mail = {m.lower() for m in _EMAIL.findall(f"{public_text} {own_text} {published}")}
     others, other_names = _other_contacts(ws, contact)
 
     # Dates and amounts of money are not phone numbers, but only for the "unknown number" rule:
@@ -363,7 +370,8 @@ def check_egress(ws: Workspace, text: str, *, contact: ContactKey) -> EgressVerd
             reasons.add("other_contact")
     for digits in _digit_runs(_mask_dates_and_money(text)):
         canonical = _canonical(digits)
-        if not is_allowed(canonical) and not any(_same_person(canonical, n) for n in others):
+        known = is_allowed(canonical) or canonical in page_digits
+        if not known and not any(_same_person(canonical, n) for n in others):
             reasons.add("personal_data")
     only_digits = re.sub(r"[^0-9]", "", text)
     allowed_run = re.sub(r"[^0-9]", "", own_text + public_text)
@@ -398,12 +406,13 @@ def check_egress(ws: Workspace, text: str, *, contact: ContactKey) -> EgressVerd
         reasons.add("non_public")
     if internal_text:
         hidden = _shingles(internal_text) - _shingles(public_text) - _shingles(own_text)
+        hidden -= _shingles(published)
         if hidden & _shingles(text):
             reasons.add("non_public")
 
     # A note is checked whole, so a short one (shorter than a shingle) cannot slip through.
     outgoing = _words(text)
-    allowed_words = _words(public_text) + _words(own_text)
+    allowed_words = _words(public_text) + _words(own_text) + _words(published)
     for note in notes:
         sequence = _words(note)
         if (

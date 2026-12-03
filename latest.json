@@ -1,6 +1,6 @@
 {
-  "version": "1.6.4",
-  "released": "2026-12-02",
+  "version": "1.7.0",
+  "released": "2026-12-03",
   "min_workspace_schema": 1,
   "notes_url": "https://github.com/turbo-notify/agent-skills/blob/main/CHANGELOG.md"
 }

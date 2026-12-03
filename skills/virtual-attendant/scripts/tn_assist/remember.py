@@ -109,6 +109,11 @@ def waiting_notes(ws: Workspace, now: datetime) -> list[Proposal]:
     return [p for p in _load(ws)[1] if not p.saved and now - parse_iso(p.at) < PROPOSAL_TTL]
 
 
+def proposed_note(ws: Workspace, seed: str, now: datetime) -> int | None:
+    """The number of the first line this turn proposed, when it was not refused."""
+    return next((p.number for p in waiting_notes(ws, now) if p.seed == f"{seed}-note0"), None)
+
+
 def _refusal(ws: Workspace, text: str, visibility: Visibility, lang: Lang) -> str:
     verdict = check_knowledge(ws, text, public=visibility == "public")
     return ", ".join(t(f"egress_{reason}", lang) for reason in verdict.reasons)

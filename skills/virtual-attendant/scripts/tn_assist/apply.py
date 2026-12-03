@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Union
 
+from tn_assist.chat_text import for_whatsapp
 from tn_assist.closing import closes_conversation
 from tn_assist.config import (
     load_config,
@@ -38,7 +39,12 @@ from tn_assist.memory import (
     write_episode,
 )
 from tn_assist.paths import ContactKey, InvalidContactKey, Workspace
-from tn_assist.queue import WorkItem, drop_outbox_for
+from tn_assist.queue import (
+    AGAIN,
+    WorkItem,
+    drop_outbox_for,
+    enqueue,
+)
 from tn_assist.sanitize import clean_fact_value, clean_summary
 from tn_assist.state import ContactState, load_state, save_state
 from tn_assist.store import read_json, write_json_atomic
@@ -65,6 +71,7 @@ _CONTACT_KEYS = frozenset(
         "quote",
         "no_reply_needed",
         "about_plans",  # asked for only on the platform's own attendant
+        "read_pages",  # offered only when the business allowed pages of its site
     }
 )
 _MESSAGE_ID = re.compile(r"^msg_[0-9a-f]{32}$")
@@ -83,6 +90,13 @@ _BAD_FACT = (
 )
 LOOP_MIN_CHARS = 12
 LOOP_SIMILARITY = 0.95
+#: Messages older than this are history: resuming does not answer them out of the blue.
+LEFT_UNANSWERED_WINDOW = timedelta(hours=24)
+#: How often the people who were called hear that the customer wrote again.
+WAITING_TELL_EVERY = timedelta(minutes=10)
+#: How far back a fixed line counts as already said.
+RECENT_SAID = 12
+_PERSON_ROLES = ("attendant", "attendant_native")
 LOOP_WINDOW = timedelta(minutes=10)
 #: A chat is a stretch of conversation. After this long without an answer from the assistant, the
 #: next answer opens a new chat and says again that it comes from an AI.
@@ -192,6 +206,8 @@ class Say:
     text: str
     thread: str | None = None
     kept: str | None = None
+    #: The console proposal this message asks about: a yes counts only after it has arrived.
+    arms: str | None = None
 
 
 @dataclass(frozen=True)
@@ -392,6 +408,7 @@ def parse_decision(role: Role, raw: str) -> Decision:
         quote=quote,
         no_reply_needed=bool(silent),
         about_plans=about if isinstance(about, bool) else None,
+        read_pages=_wanted_pages(data.get("read_pages")),
     )
 
 
@@ -598,10 +615,47 @@ def drop_drafts_for(ws: Workspace, contact: str) -> None:
         write_json_atomic(_drafts_path(ws), data)
 
 
+def still_serving(ws: Workspace, key: ContactKey) -> bool:
+    """A person was called and has not spoken yet: the assistant stays with the customer."""
+    record = load_state(ws, key)
+    if record.state is not ContactState.HANDOFF or not record.since:
+        return False
+    since = parse_iso(record.since)
+    return not any(
+        line.role in _PERSON_ROLES and parse_iso(line.at) >= since for line in read_lines(ws, key)
+    )
+
+
+def answerable(ws: Workspace, key: ContactKey) -> bool:
+    """Whether a customer's message gets a turn of the model."""
+    if load_config(ws).get("paused"):
+        return False
+    return load_state(ws, key).state is ContactState.ACTIVE or still_serving(ws, key)
+
+
+def _answer_what_was_left(ws: Workspace, key: ContactKey, now: datetime) -> bool:
+    """Queue a turn for the customer's messages nobody answered, if they are recent."""
+    left: list[str] = []
+    spoken = sorted((ln for ln in read_lines(ws, key) if ln.kind == "message"), key=lambda x: x.at)
+    for line in reversed(spoken):
+        if line.role != "contact" or now - parse_iso(line.at) > LEFT_UNANSWERED_WINDOW:
+            break
+        left.append(line.event_id)
+    if not left or load_config(ws).get("paused"):
+        return False
+    item = WorkItem.new("contact", str(key), tuple(reversed(left)), now)
+    drop_drafts_for(ws, str(key))  # a draft from before must not go out beside the new answer
+    # a new answer to an old message: its own identity, the same across retries of this turn
+    enqueue(ws, replace(item, id=f"{item.id}{AGAIN}{int(now.timestamp())}"))
+    return True
+
+
 def resume_contact(
     ws: Workspace, key: ContactKey, *, by: str, now: datetime, override_opt_out: bool = False
-) -> None:
-    if load_state(ws, key).state is ContactState.DO_NOT_CONTACT and not override_opt_out:
+) -> bool:
+    """Give a conversation back to the assistant. ``True`` when what was left will be answered."""
+    opted_out = load_state(ws, key).state is ContactState.DO_NOT_CONTACT
+    if opted_out and not override_opt_out:
         raise OptedOut(str(key))
     record = replace(
         load_state(ws, key),
@@ -615,14 +669,89 @@ def resume_contact(
     path = _escalation_path(ws, key)
     if path.exists():
         path.unlink()
+    # who had asked to stop is not written to again until they write
+    return not opted_out and _answer_what_was_left(ws, key, now)
+
+
+def _tell_waiting(
+    ws: Workspace, key: ContactKey, said: str, now: datetime, *, capped: bool = False
+) -> list[Action]:
+    """The people who were called learn that the customer wrote again, not at every message, and
+    once that the reply limit now leaves the customer without an answer."""
+    row = read_json(_escalation_path(ws, key), None)
+    if not isinstance(row, dict):
+        return []
+    told = row.get("last_told_at")
+    first_capped = capped and not row.get("told_capped")
+    if not first_capped and told and now - parse_iso(told) < WAITING_TELL_EVERY:
+        return []
+    row["told_capped"] = capped
+    row["last_told_at"] = utc_iso(now)
+    write_json_atomic(_escalation_path(ws, key), row)
+    return _notices(
+        t(
+            "waiting_wrote",
+            _lang(ws),
+            name=_display_name(ws, key),
+            number=str(key),
+            last=_last_inbound(ws, key),
+            reply=said or t("waiting_nothing", _lang(ws)),
+        )
+    )
+
+
+def _last_said(ws: Workspace, key: ContactKey) -> str:
+    for line in reversed(read_lines(ws, key)):
+        if line.role == "assistant" and line.kind == "message":
+            return line.text
+    return ""
+
+
+def _keep_serving(
+    ws: Workspace, key: ContactKey, ctx: _Context, decision: Decision, now: datetime, mode: Mode
+) -> list[Action]:
+    """A turn while a person is awaited: answer, add no second call, say who wrote."""
+    lang = customer_lang(ws, key)
+    reply = decision.reply
+    if reply is None or reply == t("handoff_default", lang):
+        reply = t("waiting_default", lang)
+    if reply == _last_said(ws, key):
+        reply = ""  # the same sentence twice is a machine talking
+    if reply:
+        ctx.say(reply)
+    lang_team = _lang(ws)
+    if ctx.blocked:
+        told = t("reply_blocked_waiting", lang_team, why=ctx.why)
+        return ctx.out + _tell_waiting(ws, key, told, now)
+    _remember(ws, key, decision, now)
+    if reply and mode == "auto":
+        _count_reply(ws, key, now)
+    # 8: a draft is not an answer the customer got
+    told = reply if mode == "auto" or not reply else t("waiting_drafted", lang_team, text=reply)
+    return ctx.out + _tell_waiting(ws, key, told, now)
 
 
 def _recent(stamps: list[str], now: datetime, window: timedelta) -> int:
     return sum(1 for s in stamps if now - parse_iso(s) < window)
 
 
+def _resumed_at(ws: Workspace, key: ContactKey) -> datetime | None:
+    """When an active conversation was last given back: what came before is not held against it."""
+    record = load_state(ws, key)
+    if record.state is not ContactState.ACTIVE or not record.since:
+        return None
+    return parse_iso(record.since)
+
+
 def _looks_like_loop(ws: Workspace, key: ContactKey) -> bool:
-    lines = [ln for ln in read_lines(ws, key) if ln.role == "contact" and ln.kind == "message"]
+    since = _resumed_at(ws, key)
+    lines = [
+        ln
+        for ln in read_lines(ws, key)
+        if ln.role == "contact"
+        and ln.kind == "message"
+        and (since is None or not ln.at or parse_iso(ln.at) > since)
+    ]
     if len(lines) < 2:
         return False
     a, b = lines[-2], lines[-1]
@@ -813,9 +942,18 @@ class _Context:
     blocked: bool = False
 
     quote: str | None = None
+    #: Why a reply was refused, in the team's words.
+    why: str = ""
+    #: Words of the business's pages read for this turn: public, so a reply may repeat them.
+    published: str = ""
 
     def _event_id(self) -> str:
         return self.item.event_ids[-1]
+
+    def _reply_id(self) -> str:
+        """What names this answer: the message it answers, and the turn when it is a second one."""
+        again = self.item.id.partition(AGAIN)[2]
+        return f"{self._event_id()}{AGAIN}{again}" if again else self._event_id()
 
     def _quote_target(self) -> str | None:
         """An EARLIER message of this customer's own conversation, or nothing.
@@ -854,7 +992,7 @@ class _Context:
         return f"{notice}\n\n{text}"
 
     def _emit(self, text: str, *, blocked: bool = False, disclose: bool = True) -> None:
-        event_id = self._event_id()
+        event_id = self._reply_id()
         if disclose and not blocked and self._notice_is_on() and self._opens_a_chat():
             text = self._with_disclosure(text)
         quote_id = self._quote_target()
@@ -878,7 +1016,8 @@ class _Context:
 
     def say(self, text: str, *, disclose: bool = True) -> None:
         """Queue a message to the customer, after the egress guard. Nothing skips this check."""
-        verdict = check_egress(self.ws, text, contact=self.key)
+        text = for_whatsapp(text)
+        verdict = check_egress(self.ws, text, contact=self.key, published=self.published)
         if verdict.ok:
             self._emit(text, disclose=disclose)
             return
@@ -889,6 +1028,14 @@ class _Context:
         if load_state(self.ws, self.key).state is ContactState.DO_NOT_CONTACT:
             # the customer asked for silence: keep it, only tell the people
             self.out += _notices(t("reply_blocked_notice", lang, number=str(self.key), why=why))
+            return
+        self.why = why
+        if load_state(self.ws, self.key).state is ContactState.HANDOFF:
+            # already waiting: no second call, no second notice of one, and no sentence twice
+            line = t("waiting_default", customer_lang(self.ws, self.key))
+            if self.mode == "auto" and line not in _last_said(self.ws, self.key):
+                self._emit(line)
+                _count_reply(self.ws, self.key, self.now)
             return
         if self.mode == "assist":
             self._emit(t("blocked_draft", lang, why=why), blocked=True)
@@ -927,7 +1074,14 @@ def _without_a_price(
         return t("dnc_default", lang), False
     if escalating or unsure:
         return t("handoff_default", lang), not escalating
-    return t("pricing_page", lang, url=page), False
+    said = " ".join(ln.text for ln in read_lines(ws, key)[-RECENT_SAID:] if ln.role == "assistant")
+    line = t("pricing_page", lang, url=page)
+    again = t("pricing_again", lang, url=page)
+    if again in said:
+        return t("handoff_default", lang), True
+    if line in said:  # the same sentence twice reads as a machine that did not listen
+        return again, False
+    return line, False
 
 
 def _asked(ws: Workspace, key: ContactKey, item: WorkItem) -> list[str]:
@@ -988,13 +1142,15 @@ def apply_contact_decision(
     *,
     mode: Mode,
     guard: Guard | None = None,
+    published: str = "",
 ) -> list[Action]:
     assert item.contact is not None
     key = ContactKey.parse(item.contact)
     record = load_state(ws, key)
-    if record.state is not ContactState.ACTIVE or load_config(ws).get("paused"):
+    if not answerable(ws, key):
         return []
-    ctx = _Context(ws, key, item, now, mode, guard, quote=decision.quote)
+    waiting = record.state is ContactState.HANDOFF
+    ctx = _Context(ws, key, item, now, mode, guard, quote=decision.quote, published=published)
     policy = Policy.load(ws)
     lang = _lang(ws)
 
@@ -1014,14 +1170,23 @@ def apply_contact_decision(
         _count(ws, "silenced")
         return [Silent(str(key))]
 
+    # while a person is awaited the call stays open: these guards only quieten the assistant, and
+    # the people called hear that the customer wrote and got nothing
     if _looks_like_loop(ws, key):
+        if waiting:
+            return _tell_waiting(ws, key, "", now)
         return _pause(ws, key, "repeated_messages", now, record)
 
     stamps = list(record.counters.get("replies", []))
+    since = _resumed_at(ws, key)
+    if since is not None:
+        stamps = [s for s in stamps if parse_iso(s) >= since]
     if (
         _recent(stamps, now, timedelta(hours=1)) >= policy.reply_cap_per_hour
         or _recent(stamps, now, timedelta(days=1)) >= policy.reply_cap_per_day
     ):
+        if waiting:
+            return _tell_waiting(ws, key, "", now, capped=True)
         return _pause(ws, key, "rate_cap", now, record)
 
     if decision.language:
@@ -1056,6 +1221,9 @@ def apply_contact_decision(
         if not ctx.blocked:
             _remember(ws, key, decision, now)
         return ctx.out
+
+    if waiting:
+        return _keep_serving(ws, key, ctx, decision, now, mode)
 
     if escalation is not None:
         ctx.say(decision.reply or t("handoff_default", customer_lang(ws, key)))

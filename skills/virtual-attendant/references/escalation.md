@@ -4,8 +4,9 @@
 
 The knowledge does not answer a question about a price, stock, a deadline, a promise, a commitment or a policy of something the business does, the customer asks for a person, is upset or hostile, the customer insists on something unrelated to the business after you said what the business does, brings up a payment problem, a refund or exchange, a complaint or a legal matter (or asks the assistant to promise or confirm something in writing), two replies in a row did not get the customer closer to what they need, or the message is a file with no text that cannot be read. The decision carries `escalate`; the helper does the rest:
 
-- the customer gets one message saying a person will continue (in their language, from the decision or a default), and it asks them nothing. In assisted mode that message is a draft too: the customer receives nothing until someone approves it;
-- the assistant stops answering that customer (state `handoff`);
+- the customer gets one message saying a person was called (in their language, from the decision or a default). In assisted mode that message is a draft too: the customer receives nothing until someone approves it;
+- the conversation waits for a person (state `handoff`), and **the assistant keeps serving it** until that person writes: it answers the next messages, other questions included, decides and promises nothing about the matter handed over, never sends the same sentence twice, and opens no second call;
+- the administrators hear that a waiting customer wrote again, with the words and the answer, at most every 10 minutes;
 - the administrators and the number's chat with itself receive one notice with the reason, a short summary and the last message;
 - after four hours without action, one reminder.
 
@@ -24,6 +25,14 @@ Any message that a person writes to a customer from the connected phone or Whats
 ## Giving it back by itself
 
 If `auto_resume_after_minutes` is set in `memory-policy.json` (off by default, minimum 5), a conversation that a person took over comes back to the assistant after that many minutes without a message from a person, and the administrators and the number's own chat get one notice. It never applies to an administrator's pause, to a conversation still waiting for a person (state handoff) or to a customer who asked to stop. `tn_assist reminders` does it, together with the escalation reminders.
+
+## What stops the assistant
+
+A person writing from the connected phone or WhatsApp Web, a person answering with their own words from the console, `/assumir`, a pause, an opt-out, and the reply limits. While a customer waits, a reply limit or a message loop makes the assistant quiet without closing the call.
+
+## Resuming answers what was left
+
+Giving a conversation back (by command or by the automatic return) queues an answer to the customer's messages that nobody answered, when they are no older than 24 hours. A customer who had asked to stop is not written to until they write.
 
 ## Who can resume
 

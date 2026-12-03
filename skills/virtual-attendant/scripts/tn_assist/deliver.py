@@ -39,9 +39,10 @@ def _name(ws: Workspace, number: str) -> str:
 def _kept(action: Say) -> dict[str, Any]:
     """What a console answer tells the delivery about the chat that must remember it: the thread
     and, for an administrator, who they are (the other threads have one person each)."""
+    asks: dict[str, Any] = {"arms": action.arms} if action.arms else {}
     if action.thread is None:
-        return {}
-    kept: dict[str, Any] = {"thread": action.thread}
+        return asks
+    kept: dict[str, Any] = {**asks, "thread": action.thread}
     if action.thread == "admin":
         kept["thread_contact"] = action.to
     if action.kept is not None:

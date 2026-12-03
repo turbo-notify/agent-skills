@@ -136,7 +136,7 @@ def test_a_reply_that_words_money_is_replaced_by_the_pricing_line(
 ) -> None:
     ws = _workspace(tmp_path, own=True)
     (sent,) = _answered(ws, asked, {"reply": reply, "escalate": None})
-    assert sent.endswith(PAGE) and reply not in sent
+    assert PAGE in sent and reply not in sent
 
 
 def test_the_models_own_word_is_enough(tmp_path: Path) -> None:
@@ -144,7 +144,7 @@ def test_the_models_own_word_is_enough(tmp_path: Path) -> None:
     reply = "Só um em qualquer um deles."
     decision = {"reply": reply, "escalate": None, "about_plans": True}
     (sent,) = _answered(ws, "Dá pra ter vários?", decision)
-    assert sent.endswith(PAGE)
+    assert PAGE in sent
 
 
 @pytest.mark.parametrize(

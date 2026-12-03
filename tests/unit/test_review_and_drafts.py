@@ -138,7 +138,8 @@ def test_unanswered_messages_are_shown(tmp_path: Path, command: str) -> None:  #
     ws = setup(tmp_path)
     _left_behind(ws)
     text = run(ws, command.format(a=f.ANA)).text
-    assert "2 sem resposta" in text
+    # a queue only shows them; resuming answers them (what is recent enough to be answered)
+    assert "2 sem resposta" in text or "respondendo agora o que ficou" in text
 
 
 def test_nothing_is_said_when_everything_was_answered(tmp_path: Path) -> None:  # AC20

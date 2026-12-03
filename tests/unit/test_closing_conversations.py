@@ -227,7 +227,8 @@ def test_a_command_already_in_the_answer_is_not_repeated(tmp_path: Path) -> None
     reply = f"Para encerrar, envie /retomar {f.ANA}."
     raw = json.dumps({"reply": reply, "command": f"/retomar {f.ANA}"})
     actions = apply_decision_text(ws, item, raw, NOW)
-    assert [a.text for a in actions] == [reply]  # type: ignore[union-attr]
+    [text] = [a.text for a in actions]  # type: ignore[union-attr]
+    assert text.startswith(reply) and text.count(f"/retomar {f.ANA}") == 1
     assert states(ws, ANA) == [ContactState.HANDOFF]  # nothing ran
 
 

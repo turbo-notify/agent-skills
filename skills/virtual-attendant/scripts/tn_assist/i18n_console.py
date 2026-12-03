@@ -173,7 +173,7 @@ CONSOLE_STRINGS: dict[str, dict[str, str]] = {
     "queue_drafts": {"pt": "Rascunhos:", "en": "Drafts:"},
     "queue_draft": {"pt": "#{n} para {name}: {text}", "en": "#{n} for {name}: {text}"},
     "resume_done": {
-        "pt": "Pronto, {name} volta a ser atendido pelo assistente.",
+        "pt": "Pronto, {name} voltou para o assistente.",
         "en": "Done, {name} is back with the assistant.",
     },
     "resume_all_unpaused": {
@@ -442,6 +442,20 @@ CONSOLE_STRINGS: dict[str, dict[str, str]] = {
     "suggest_command": {
         "pt": "Para fazer isso, envie você mesmo: {command}",
         "en": "To do this, send it yourself: {command}",
+    },
+    "suggest_yes": {
+        "pt": "Faço isso agora para {name}? Responda *sim* (comando: {command}).",
+        "en": "Shall I do it now for {name}? Reply *yes* (command: {command}).",
+    },
+    "or_yes": {
+        "pt": "Ou responda *sim* que eu faço agora para {name}.",
+        "en": "Or reply *yes* and I'll do it now for {name}.",
+    },
+    "note_yes": {"pt": "Gravo assim? Responda *sim*.", "en": "Save it like this? Reply *yes*."},
+    "draft_yes": {"pt": "Envio assim? Responda *sim*.", "en": "Send it like this? Reply *yes*."},
+    "answering_left": {
+        "pt": "Estou respondendo agora o que ficou sem resposta.",
+        "en": "I'm answering what was left unanswered now.",
     },
     "send_done": {"pt": "Enviando para {name}.", "en": "Sending to {name}."},
     "send_unknown": {
