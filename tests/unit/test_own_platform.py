@@ -15,6 +15,8 @@ from tn_assist.cli import main
 from tn_assist.commands import parse_command
 from tn_assist.config import load_config, save_config
 from tn_assist.egress import check_egress, talks_about_price
+from tn_assist.i18n import t
+from tn_assist.memory import append_line
 from tn_assist.pack import build_pack
 from tn_assist.paths import ContactKey, Workspace
 from tn_assist.queue import WorkItem, enqueue
@@ -258,3 +260,66 @@ def test_what_the_product_is_used_for_is_not_price_talk(
     (sent,) = _answered(ws, asked, {"reply": reply, "escalate": None})
     assert reply in sent
     assert load_state(ws, ANA).state is ContactState.ACTIVE
+
+
+KEPT = "Por quanto tempo o texto das mensagens fica guardado no plano gratuito?"
+
+
+@pytest.mark.parametrize("language", ["pt", "en"])
+@pytest.mark.parametrize("about_plans", [True, False, None])
+def test_how_long_text_is_kept_gets_the_retention_line_not_the_pricing_one(
+    tmp_path: Path, language: str, about_plans: bool | None
+) -> None:
+    ws = _workspace(tmp_path, own=True)
+    reply = "No gratuito fica uma hora."  # what went stale once: never the model's words
+    decision = {
+        "reply": reply,
+        "escalate": None,
+        "language": language,
+        "about_plans": about_plans,
+        "about_retention": True,
+    }
+    (sent,) = _answered(ws, KEPT, decision)
+    assert t("retention_line", language, url=PAGE) in sent and reply not in sent
+    assert load_state(ws, ANA).state is ContactState.ACTIVE
+
+
+@pytest.mark.parametrize("language", ["pt", "en"])
+def test_the_retention_line_passes_the_check_before_sending(tmp_path: Path, language: str) -> None:
+    ws = _workspace(tmp_path, own=True)
+    line = t("retention_line", language, url=PAGE)
+    assert check_egress(ws, line, contact=ANA).reasons == ()
+
+
+def test_asking_about_retention_again_calls_a_person(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, own=True)
+    decision = {"reply": "Depende.", "escalate": None, "about_retention": True}
+    (first,) = _answered(ws, KEPT, decision)
+    append_line(ws, ANA, role="assistant", text=first, event_id="said-1", at="2026-10-17T12:00:00Z")
+    (second,) = _answered(ws, "Mas quantas horas?", decision)
+    assert PAGE not in second
+    assert load_state(ws, ANA).state is ContactState.HANDOFF
+
+
+def test_a_price_question_still_gets_the_pricing_line(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, own=True)
+    decision = {"reply": "Nove.", "escalate": None, "about_plans": True, "about_retention": False}
+    (sent,) = _answered(ws, "Quanto custa?", decision)
+    assert t("pricing_page", "pt", url=PAGE) in sent
+
+
+def test_a_hand_off_about_retention_stays_a_hand_off(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, own=True)
+    escalate = {"reason": "texto sumiu", "summary": "perdeu texto", "urgency": "normal"}
+    decision = {"reply": "Vou chamar alguém.", "escalate": escalate, "about_retention": True}
+    (sent,) = _answered(ws, "Meu texto sumiu e preciso dele", decision)
+    assert PAGE not in sent
+    assert load_state(ws, ANA).state is ContactState.HANDOFF
+
+
+def test_another_business_keeps_its_own_words_about_keeping_things(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, own=False)
+    reply = "Guardamos a encomenda por três dias."
+    decision = {"reply": reply, "escalate": None, "about_retention": True}
+    (sent,) = _answered(ws, "Quanto tempo guardam a encomenda?", decision)
+    assert reply in sent

@@ -84,6 +84,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "Isso depende do plano. O que vale hoje está sempre aqui: {url}\nMe conta o que você quer fazer no WhatsApp que eu te explico como funciona.",
         "en": "That depends on the plan. What applies today is always here: {url}\nTell me what you want to do on WhatsApp and I'll explain how it works.",
     },
+    "retention_line": {
+        "pt": "O texto das mensagens fica guardado por um tempo limitado, contado em horas, que muda conforme o plano. Depois ele é apagado e o registro da mensagem continua. Quem administra a conta escolhe o prazo em Privacidade, no dashboard.\nO prazo de cada plano está na comparação dos planos: {url}",
+        "en": "Message text is kept for a limited time, counted in hours, which changes with the plan. After that it is erased and the record of the message stays. An account administrator chooses the time in Privacy, on the dashboard.\nThe time for each plan is in the plan comparison: {url}",
+    },
     "handoff_default": {
         "pt": "Chamei uma pessoa da equipe para ver isso com você. Enquanto isso, pode me contar mais ou perguntar outra coisa.",
         "en": "I've called someone on the team to look at this with you. Meanwhile, you can tell me more or ask something else.",
@@ -222,8 +226,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "the assistant did not know how to answer",
     },
     "reason_price_unsure": {
-        "pt": "a conversa envolve preço ou plano e precisa de uma pessoa",
-        "en": "the conversation involves price or plan and needs a person",
+        "pt": "a conversa envolve preço, plano ou prazo e precisa de uma pessoa",
+        "en": "the conversation involves price, plan or retention time and needs a person",
     },
     "reason_silence_refused": {
         "pt": "a mensagem do cliente tem mais do que um agradecimento e o assistente não respondeu",

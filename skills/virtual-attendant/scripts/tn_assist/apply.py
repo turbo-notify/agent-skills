@@ -71,6 +71,7 @@ _CONTACT_KEYS = frozenset(
         "quote",
         "no_reply_needed",
         "about_plans",  # asked for only on the platform's own attendant
+        "about_retention",  # the same
         "read_pages",  # offered only when the business allowed pages of its site
     }
 )
@@ -157,6 +158,8 @@ class Decision:
     no_reply_needed: bool = False
     #: The platform's own attendant only: the model says whether this is about price or plans.
     about_plans: bool | None = None
+    #: The same attendant: the customer only asks how long message text is kept.
+    about_retention: bool = False
     #: Console only: pages of the allowed list to read before answering, and what to keep.
     read_pages: tuple[str, ...] = ()
     remember: tuple[Remember, ...] = ()
@@ -408,6 +411,7 @@ def parse_decision(role: Role, raw: str) -> Decision:
         quote=quote,
         no_reply_needed=bool(silent),
         about_plans=about if isinstance(about, bool) else None,
+        about_retention=data.get("about_retention") is True,
         read_pages=_wanted_pages(data.get("read_pages")),
     )
 
@@ -1062,6 +1066,13 @@ def _without_a_price(
     """The fixed words that replace the model's reply on the platform's own attendant (``None``:
     keep it), and whether the conversation also goes to a person."""
     lang = customer_lang(ws, key)
+    # how long text is kept is not a price: it gets its own fixed words and page. The figures stay
+    # on the page, because they change
+    if decision.about_retention and not escalating and decision.state != "do_not_contact":
+        line = t("retention_line", lang, url=page)
+        if line in _said_lately(ws, key):  # asked again: the page did not answer
+            return t("handoff_default", lang), True
+        return line, False
     worded = decision.about_plans is True or talks_about_price(decision.reply or "")
     # the customer spoke of money and the answer seems not to: it cannot be checked, and it may be
     # a problem the pricing page would not solve
@@ -1074,7 +1085,7 @@ def _without_a_price(
         return t("dnc_default", lang), False
     if escalating or unsure:
         return t("handoff_default", lang), not escalating
-    said = " ".join(ln.text for ln in read_lines(ws, key)[-RECENT_SAID:] if ln.role == "assistant")
+    said = _said_lately(ws, key)
     line = t("pricing_page", lang, url=page)
     again = t("pricing_again", lang, url=page)
     if again in said:
@@ -1082,6 +1093,11 @@ def _without_a_price(
     if line in said:  # the same sentence twice reads as a machine that did not listen
         return again, False
     return line, False
+
+
+def _said_lately(ws: Workspace, key: ContactKey) -> str:
+    """The assistant's last words to this customer, to avoid saying a fixed line twice."""
+    return " ".join(ln.text for ln in read_lines(ws, key)[-RECENT_SAID:] if ln.role == "assistant")
 
 
 def _asked(ws: Workspace, key: ContactKey, item: WorkItem) -> list[str]:

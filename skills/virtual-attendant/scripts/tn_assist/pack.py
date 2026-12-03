@@ -232,6 +232,9 @@ ABOUT_PLANS_FORMAT = (
     "terms, fees, discounts, trials, plans or what a plan allows (quantities, limits, how long "
     "something is kept). Explaining how to do something, or how a feature works, without any of "
     "that is false. So is a report of a problem that only mentions a plan or a payment."
+    '\nGive "about_retention": true only when what the customer asks now is how long message text '
+    "is kept or when it is erased, with nothing about price: a fixed answer pointing to today's "
+    "times is then sent in place of your words, so you do not need to hand over. Otherwise false."
 )
 
 NO_FIGURES_RULE = (
