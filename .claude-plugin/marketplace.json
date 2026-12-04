@@ -3,13 +3,13 @@
   "owner": {
     "name": "Turbo Notify"
   },
-  "description": "Connect your WhatsApp number to your AI agent: summarize your WhatsApp chats, run errands with your approval and answer customers with a virtual attendant.",
+  "description": "Connect WhatsApp to your AI agent: summarize your WhatsApp chats and plan your day, run errands with approval and answer customers with a virtual attendant.",
   "plugins": [
     {
       "name": "turbo-notify",
       "source": "./",
-      "description": "Connect your WhatsApp number to your AI agent: summarize your WhatsApp chats, run errands with your approval and answer customers with a virtual attendant.",
-      "version": "1.8.0",
+      "description": "Connect WhatsApp to your AI agent: summarize your WhatsApp chats and plan your day, run errands with approval and answer customers with a virtual attendant.",
+      "version": "1.8.1",
       "author": {
         "name": "Turbo Notify"
       }

@@ -1,8 +1,8 @@
 {
   "name": "turbo-notify",
   "displayName": "Turbo Notify",
-  "version": "1.8.0",
-  "description": "Connect your WhatsApp number to your AI agent: summarize your WhatsApp chats, run errands with your approval and answer customers with a virtual attendant.",
+  "version": "1.8.1",
+  "description": "Connect WhatsApp to your AI agent: summarize your WhatsApp chats and plan your day, run errands with approval and answer customers with a virtual attendant.",
   "author": {
     "name": "Turbo Notify",
     "url": "https://turbonotify.com"
@@ -18,7 +18,7 @@
   ],
   "logo": "./assets/icon.png",
   "suggestedPrompts": [
-    "Summarize my WhatsApp and plan my day: who is waiting for a reply, plus payments and deadlines.",
+    "Plan my day from my WhatsApp: who is waiting for a reply, plus payments and deadlines.",
     "Write to the clinic on WhatsApp to ask for an appointment next Tuesday afternoon. I will approve the message first.",
     "Draft replies to my customers' WhatsApp questions for me to approve."
   ]
