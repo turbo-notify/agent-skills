@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.1
+
+Plan your day from your WhatsApp.
+
+- `summarize-whatsapp` now answers "plan my day from my WhatsApp" and "what should I do today from my chats": a **Today** list of what to do first comes right after the period the readable text covers and any expired message counts. What is for a later day follows it.
+- The ChatGPT listing and the first starter prompt lead with planning the day from WhatsApp, and the one line description of the plugin now mentions it.
+- When the customer says goodbye with more than a thank you, the attendant answers with one short farewell and asks nothing, also while a person is awaited. A thank you or an "ok" alone still gets no reply. A complaint, a refund or a payment problem still calls a person, even when the message ends with a goodbye. The fixed line used while waiting no longer asks for details.
+- The notice that a waiting customer wrote again also carries the hand-back button.
+
 ## 1.8.0
 
 Hand a conversation back and say what to do, with one tap or one line.

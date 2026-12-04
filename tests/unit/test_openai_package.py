@@ -196,7 +196,11 @@ def test_the_listing_is_found_by_whatsapp_and_usable_on_the_first_try(archive: P
     assert len(prompts) == 3 and all(len(prompt) <= pkg.PROMPT_MAX for prompt in prompts)
     assert not any("attendant" in prompt.lower() for prompt in prompts)
     long_text = interface["longDescription"]
-    assert long_text.startswith("Send and read WhatsApp")
+    # The first sentence says the use on WhatsApp before anything else (spec 2026-12-03).
+    assert long_text.startswith(
+        "Plan your day, run errands and answer customers on WhatsApp with your AI agent, from your"
+        " own WhatsApp number. In ChatGPT it reads your chats and writes only what you approve."
+    )
     # What the store shows beyond the text (spec 2026-11-21): the category the competitors use, the
     # brand color, descriptive capabilities, the publisher the owner asked for, independence.
     # The exact legal name of the verified identity and of the privacy policy and terms.
@@ -237,7 +241,7 @@ def test_the_listing_is_found_by_whatsapp_and_usable_on_the_first_try(archive: P
 
 
 STARTER_PROMPTS = [  # spec 2026-12-01: the three uses, each possible inside ChatGPT
-    "Summarize my WhatsApp and plan my day: who is waiting for a reply, plus payments and deadlines.",
+    "Plan my day from my WhatsApp: who is waiting for a reply, plus payments and deadlines.",
     "Write to the clinic on WhatsApp to ask for an appointment next Tuesday afternoon. I will approve the message first.",
     "Draft replies to my customers' WhatsApp questions for me to approve.",
 ]
@@ -256,6 +260,42 @@ def test_every_manifest_offers_the_three_starter_prompts(archive: Path) -> None:
     assert all(len(prompt) <= pkg.PROMPT_MAX for prompt in STARTER_PROMPTS)
 
 
+def test_nothing_in_the_listing_reads_as_an_assistant_of_whatsapp(archive: Path) -> None:
+    """Spec 2026-12-03: the review rejected a package whose short description read as an
+    assistant of WhatsApp itself (guideline 1.1b). The approved short and subtitle stay."""
+    block = listing_manifest(archive)["extensions"]["com.openai"]
+    assert (
+        block["publication"]["translations"]["pt-BR"]["subtitle"] == "WhatsApp para a sua empresa"
+    )
+    text = json.dumps(block, ensure_ascii=False).lower()
+    for phrase in (
+        "whatsapp assistant",
+        "whatsapp ai assistant",
+        "whatsapp agent",
+        "whatsapp ai agent",
+        "assistente de ia no whatsapp",
+        "assistente do whatsapp",
+        "assistente de whatsapp",
+    ):
+        assert phrase not in text, phrase
+
+
+def test_the_summary_skill_plans_the_day_from_whatsapp_first() -> None:
+    skill = (ROOT / "skills" / "summarize-whatsapp" / "SKILL.md").read_text(encoding="utf-8")
+    description = skill.split("---")[1]
+    assert '"plan my day from my WhatsApp"' in description
+    # Planning a day from a calendar or a task list must not activate the skill.
+    assert "from their WhatsApp or chats" in description
+    write = skill.split("## Write")[1].split("## Close")[0]
+    # Today comes right after the period line and only when the person asked to plan from WhatsApp.
+    steps = re.findall(r"^\d\. .*$", write, re.MULTILINE)
+    assert steps[0].startswith("1. The period")
+    assert steps[1].startswith("2. If the person asks to plan the day from their WhatsApp")
+    assert "**Today**" in steps[1] and "Do not write those items again" in steps[1]
+    assert write.index("**Today**") < write.index("**Needs you**: who is waiting")
+    assert "nothing you did not read" in write
+
+
 def test_the_archive_carries_the_summary_skill_and_its_review_case(archive: Path) -> None:  # AC11
     assert "skills/summarize-whatsapp/SKILL.md" in names(archive)
     cases = listing_manifest(archive)["extensions"]["com.openai"]["review"]["test_cases"]
@@ -267,14 +307,14 @@ def test_the_archive_carries_the_summary_skill_and_its_review_case(archive: Path
     assert (len(cases["positive"]), len(cases["negative"])) == (5, 3)
 
 
-def test_the_listing_puts_the_summary_first_and_sells_nothing(archive: Path) -> None:  # C7
+def test_the_listing_puts_the_day_plan_first_and_sells_nothing(archive: Path) -> None:  # C7
     block = listing_manifest(archive)["extensions"]["com.openai"]
     interface = block["interface"]
     translated = block["publication"]["translations"]["pt-BR"]["description"]
-    assert interface["capabilities"][0] == "Summarize your WhatsApp chats and groups"
+    assert interface["capabilities"][0] == "Let your AI agent plan your day from WhatsApp"
     for text, heading, first in (
-        (interface["longDescription"], "Good first requests", "Summarize your WhatsApp"),
-        (translated, "Bons primeiros pedidos", "Resumir o seu WhatsApp"),
+        (interface["longDescription"], "Good first requests", "Plan your day from your WhatsApp"),
+        (translated, "Bons primeiros pedidos", "Planejar o dia a partir do seu WhatsApp"),
     ):
         sections = text.split("\n\n")
         requests = next(s for s in sections if s.startswith(heading))
