@@ -18,6 +18,8 @@ A message that is only a link, or advertising or forwarded content that asks not
 
 A customer whose new message only closes the conversation (a thank you, an "ok", a thumbs up) is not answered and is not handed to a person: the assistant stays active for their next message. The decision carries `no_reply_needed` for that, and the helper checks the customer's words before it agrees ([contact-turn.md](contact-turn.md)). A `reply` of null without the flag still hands the customer over, and so does the flag on a message that is more than a thanks.
 
+A goodbye that says more than a thanks ("nothing else, I'll wait, see you") gets one short goodbye with no question and no offer, also while a person is awaited, and calls nobody. A message that also reports a problem or brings up a payment, a refund or exchange, a complaint, a cancellation or a legal matter is not a goodbye, even when it ends with one: follow the other rules for it. If the assistant instead marks a goodbye as needing no answer, the helper stays silent only when its words are all on its short list of closings (such as "thanks, bye"). Otherwise the customer gets a short fixed line saying the team was told (a person is called first when none was), which asks for nothing unless the message has a question mark.
+
 ## Takeover by the phone
 
 Any message that a person writes to a customer from the connected phone or WhatsApp Web pauses the assistant for that customer (state `paused`). It stays paused until someone resumes it. There is no automatic resume.

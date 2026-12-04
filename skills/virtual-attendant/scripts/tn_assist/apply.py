@@ -18,7 +18,11 @@ from pathlib import Path
 from typing import Any, Literal, Union
 
 from tn_assist.chat_text import for_whatsapp
-from tn_assist.closing import closes_conversation
+from tn_assist.closing import (
+    closes_conversation,
+    plainly_not_asking,
+    said_goodbye,
+)
 from tn_assist.config import (
     load_config,
     own_platform,
@@ -709,16 +713,23 @@ def _tell_waiting(
     row["told_capped"] = capped
     row["last_told_at"] = utc_iso(now)
     write_json_atomic(_escalation_path(ws, key), row)
-    return _notices(
-        t(
+    lang, name, last = _lang(ws), _display_name(ws, key), _last_inbound(ws, key)
+
+    def notice(wrote: str, reply: str) -> str:
+        return t(
             "waiting_wrote",
-            _lang(ws),
-            name=_display_name(ws, key),
+            lang,
+            name=name,
             number=str(key),
-            last=_last_inbound(ws, key),
-            reply=said or t("waiting_nothing", _lang(ws)),
+            last=wrote,
+            reply=reply,
         )
-    )
+
+    reply = said or t("waiting_nothing", lang)
+    text = _fit_button(lambda shorter: notice(last, shorter), reply)
+    if len(text) > BUTTON_BODY_MAX:  # a very long message gives way too
+        text = _fit_button(lambda shorter: notice(shorter, "…"), last)
+    return _notices(text, key)
 
 
 def _last_said(ws: Workspace, key: ContactKey) -> str:
@@ -734,7 +745,7 @@ def _keep_serving(
     """A turn while a person is awaited: answer, add no second call, say who wrote."""
     lang = customer_lang(ws, key)
     reply = decision.reply
-    if reply is None or reply == t("handoff_default", lang):
+    if reply is None or reply in (t("handoff_default", lang), t("handoff_quiet", lang)):
         reply = t("waiting_default", lang)
     if reply == _last_said(ws, key):
         reply = ""  # the same sentence twice is a machine talking
@@ -1088,12 +1099,15 @@ def _without_a_price(
     """The fixed words that replace the model's reply on the platform's own attendant (``None``:
     keep it), and whether the conversation also goes to a person."""
     lang = customer_lang(ws, key)
+    wrote = _unanswered_texts(ws, key, item)
+    # after a goodbye, the line that calls a person asks for nothing
+    called = "handoff_quiet" if said_goodbye(wrote) else "handoff_default"
     # how long text is kept is not a price: it gets its own fixed words and page. The figures stay
     # on the page, because they change
     if decision.about_retention and not escalating and decision.state != "do_not_contact":
         line = t("retention_line", lang, url=page)
         if line in _said_lately(ws, key):  # asked again: the page did not answer
-            return t("handoff_default", lang), True
+            return t(called, lang), True
         return line, False
     worded = decision.about_plans is True or talks_about_price(decision.reply or "")
     # the customer spoke of money and the answer seems not to: it cannot be checked, and it may be
@@ -1106,12 +1120,12 @@ def _without_a_price(
     if decision.state == "do_not_contact":
         return t("dnc_default", lang), False
     if escalating or unsure:
-        return t("handoff_default", lang), not escalating
+        return t(called, lang), not escalating
     said = _said_lately(ws, key)
     line = t("pricing_page", lang, url=page)
     again = t("pricing_again", lang, url=page)
     if again in said:
-        return t("handoff_default", lang), True
+        return t(called, lang), True
     if line in said:  # the same sentence twice reads as a machine that did not listen
         return again, False
     return line, False
@@ -1266,7 +1280,11 @@ def apply_contact_decision(
         return _keep_serving(ws, key, ctx, decision, now, mode)
 
     if escalation is not None:
-        ctx.say(decision.reply or t("handoff_default", customer_lang(ws, key)))
+        # a silence the words did not allow calls a person; where they asked no question (a long
+        # goodbye, mostly) the line asks for nothing
+        quiet = silence and plainly_not_asking(_unanswered_texts(ws, key, item))
+        fallback = "handoff_quiet" if quiet else "handoff_default"
+        ctx.say(decision.reply or t(fallback, customer_lang(ws, key)))
         if not ctx.blocked:
             _remember(ws, key, decision, now)
             ctx.out += _open_escalation(ws, key, escalation, now, load_state(ws, key))
