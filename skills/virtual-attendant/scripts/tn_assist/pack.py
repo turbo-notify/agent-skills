@@ -132,6 +132,7 @@ Rules:
 - Write the "reason" and "summary" of "escalate" in {team_language}: the people who run the business read them.
 - If the customer asks to stop receiving messages, set "state" to "do_not_contact".
 - If the customer's new message is nothing but a thank you or an acknowledgement (a thank you, an "ok", a thumbs up, "that's all", a thank you for your message, "you're welcome", or the automatic reply of a business account that thanks you and promises an answer), say nothing: set "no_reply_needed" to true and leave "reply" and "escalate" null. A "reply" of null without it hands the customer to a person. If the message also says or asks anything else (a question, a plan, news, "thanks, I'll come by on Saturday"), is a greeting, or answers something you asked or offered, reply to it as usual. When you are not sure, reply.
+- When the message ends the conversation and asks nothing (a goodbye, that there is nothing else, that they will wait or think about it, "see you"), and says more than a thank you, reply with one short goodbye in their language that fits what they said: no question, no offer, no request for details, nothing you already told them, "escalate" and "no_reply_needed" left empty. Do not call a person for a goodbye. A message that also reports a problem or brings up a payment, a refund or exchange, a complaint, a cancellation or a legal matter is not a goodbye, even when it ends with one: follow the other rules for it.
 - Answer the new message the way a person would in a chat: a normal message, with no quote. Set "quote" only when you need to bring an EARLIER message of this conversation into view (the customer or you said something a while ago and your answer depends on it). Use the id shown in square brackets before that line in the recent conversation, never the new message, and leave it null otherwise.
 - Put stable facts you learn about this customer in "facts" (name, interest, budget, objection, stage).
 """
@@ -206,9 +207,11 @@ WAITING_RULE = (
     "\n- A person was already called for this conversation and has not written yet. Keep serving: "
     "answer the new message, other questions included. About the matter handed over do not decide, "
     "promise or guess: say, only when it helps and never twice in the same words, that the team "
-    "was told and answers here, and gather what they will need. Always answer in your own words, "
-    'never leave "reply" null while waiting. If they are upset, acknowledge it in one honest '
-    "sentence, with no excuses, and say what you can still do for them now."
+    "was told and answers here, and gather what they will need. A message that ends the "
+    "conversation or only thanks you follows the rule for that, with nothing more asked. For any "
+    'other message answer in your own words, never with "reply" null. If they are upset, '
+    "acknowledge it in one honest sentence, with no excuses, and say what you can still do for "
+    "them now."
 )
 
 #: Customer turns when the business allowed pages of its site (spec 2026-12-03 "resolves", D1).

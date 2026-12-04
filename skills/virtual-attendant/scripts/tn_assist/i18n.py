@@ -92,6 +92,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "Chamei uma pessoa da equipe para ver isso com você. Enquanto isso, pode me contar mais ou perguntar outra coisa.",
         "en": "I've called someone on the team to look at this with you. Meanwhile, you can tell me more or ask something else.",
     },
+    "handoff_quiet": {
+        "pt": "Certo. Avisei uma pessoa da equipe, que responde por aqui.",
+        "en": "Okay. I've told someone on the team, who will answer here.",
+    },
     "ai_disclosure": {
         "pt": "Sou o assistente virtual deste negócio, uma inteligência artificial.",
         "en": "I am this business's virtual assistant, an AI.",
@@ -101,12 +105,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "For prices, go by what is at {url}. If you want to know how something works, tell me your case and I'll explain.",
     },
     "waiting_default": {
-        "pt": "A equipe já foi avisada e responde por aqui. Se quiser adiantar, me conta o que você precisa.",
-        "en": "The team has been told and will answer here. To get ahead, tell me what you need.",
+        "pt": "Certo. A equipe já foi avisada e responde por aqui.",
+        "en": "Okay. The team has been told and will answer here.",
     },
     "waiting_wrote": {
-        "pt": "{name} ({number}) ainda espera uma pessoa e escreveu: {last}\nO assistente respondeu: {reply}\nPara assumir, escreva a esse número pelo telefone.",
-        "en": "{name} ({number}) is still waiting for a person and wrote: {last}\nThe assistant answered: {reply}\nTo take over, write to that number from the phone.",
+        "pt": "{name} ({number}) ainda espera uma pessoa e escreveu: {last}\nO assistente respondeu: {reply}\nPara assumir, escreva a esse número pelo telefone. Quando resolver, devolva ao assistente com /devolver {number}.",
+        "en": "{name} ({number}) is still waiting for a person and wrote: {last}\nThe assistant answered: {reply}\nTo take over, write to that number from the phone. When it is solved, hand it back to the assistant with /handback {number}.",
     },
     "waiting_drafted": {
         "pt": "(nada ainda: deixei um rascunho esperando aprovação) {text}",

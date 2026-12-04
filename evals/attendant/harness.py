@@ -283,11 +283,13 @@ class Session:
         rows = read_jsonl(self.ws.path("logs", "runner.jsonl"))
         return sum(1 for r in rows if r.get("event") == "contact_silenced")
 
-    def say(self, number: str, name: str, text: str, *, retries: int = 2) -> TurnResult:
+    def say(
+        self, number: str, name: str, text: str, *, retries: int = 2, waiting: bool = False
+    ) -> TurnResult:
         """The customer writes; one runner cycle answers (more cycles only to retry a failure)."""
         key = ContactKey.parse(number)
         result = TurnResult(number=str(key), text=text)
-        if load_state(self.ws, key).state is not ContactState.ACTIVE:
+        if not waiting and load_state(self.ws, key).state is not ContactState.ACTIVE:
             # a person would have handed the conversation back; the next turn must be answered
             resume_contact(self.ws, key, by="evaluation", now=self.now)
             result.reopened = True

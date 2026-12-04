@@ -19,8 +19,15 @@ import pytest
 from tests.support import factories as f
 from tests.support.fakes import FakeHarness
 from tests.unit.test_console import run
+from tests.unit.test_resolves import customer, say, told, waiting
 from tests.unit.test_runner import ANA, T0, cycle, setup
-from tn_assist.apply import NotifyAdmins, _pause, due_reminders, hand_over_undelivered
+from tn_assist.apply import (
+    BUTTON_BODY_MAX,
+    NotifyAdmins,
+    _pause,
+    due_reminders,
+    hand_over_undelivered,
+)
 from tn_assist.commands import parse_command
 from tn_assist.config import load_config, save_config
 from tn_assist.deliver import expand
@@ -207,3 +214,17 @@ def test_help_and_the_console_rule_use_the_name_of_that_language(
     ws, _, _ = setup(tmp_path)
     _set(ws, lang=lang)
     assert word in run(ws, "/ajuda").text and word in _closing_rule(ws)
+
+
+@pytest.mark.parametrize("reply", ["Anotei para a equipe.", "Anotei. " + "a equipe vê. " * 120])
+def test_the_notice_that_the_customer_wrote_again_carries_the_button(
+    tmp_path: Path, reply: str
+) -> None:
+    rig = waiting(tmp_path)
+    rig.api.buttons.clear()
+    customer(rig, "e então?", FakeHarness(say(reply)))
+    assert {to for to, _ in rig.api.buttons} == {f.OWNER, f.CONNECTED}
+    assert all(b == {"label": LABEL, "url": _link(str(ANA))} for _, b in rig.api.buttons)
+    notice = told(rig)[-1]
+    assert "ainda espera uma pessoa" in notice and f"/devolver {ANA}" in notice
+    assert len(notice) <= BUTTON_BODY_MAX

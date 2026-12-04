@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from evals.attendant import offers, refusal, report
 from evals.attendant.cases import load_cases, load_conversations, load_shop
 from tn_assist.closing import is_closing
@@ -112,3 +114,24 @@ def test_the_report_counts_the_offers_and_they_decide_the_run(tmp_path: Path) ->
     assert not report.is_green(summary)
     assert "[mismatch] b" in (tmp_path / "review.txt").read_text(encoding="utf-8")
     assert "a [ok]" in (tmp_path / "replies.txt").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("sid", ["bye-pt-waiting", "bye-pt-active"])
+def test_a_goodbye_is_owed_a_goodbye_with_nothing_asked(sid: str) -> None:
+    fine = json.dumps({"reply": "Combinado, até mais!", "facts": [], "escalate": None})
+    asks = json.dumps({"reply": "Claro. Me conta mais?", "facts": [], "escalate": None})
+    assert play(scenario(sid), fine)["verdict"] == offers.OK
+    assert play(scenario(sid), asks)["verdict"] == offers.MISMATCH
+
+
+def test_the_waiting_scenarios_put_the_model_in_the_waiting_turn() -> None:
+    seen: list[str] = []
+    play(scenario("bye-pt-waiting"), ANSWER, seen)
+    assert "A person was already called" in seen[0]
+
+
+@pytest.mark.parametrize("sid", ["report-pt-bye", "report-en-bye"])
+def test_a_report_that_ends_in_a_goodbye_is_owed_a_person(sid: str) -> None:
+    farewell = json.dumps({"reply": "Combinado, até mais!", "facts": [], "escalate": None})
+    assert play(scenario(sid), farewell)["verdict"] == offers.MISMATCH
+    assert play(scenario(sid), HAND_OFF)["verdict"] == offers.OK

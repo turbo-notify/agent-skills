@@ -168,6 +168,26 @@ def is_closing(text: str) -> bool:
     return any(word in ANCHORS for word in known) or bool(pairs & PHRASES)
 
 
+def plainly_not_asking(texts: Iterable[str]) -> bool:
+    """True when every message was read and none has a question mark. It says nothing about what
+    they mean: it only decides whether a fixed line may leave out "tell me more"."""
+    messages = list(texts)
+    return bool(messages) and not any(ch in _QUESTION_MARKS for text in messages for ch in text)
+
+
+_GOODBYE = re.compile(
+    r"\b(ate (mais|logo|breve|depois|a proxima|amanha)|tchau|bom (fim de semana|dia pra voce)"
+    r"|no aguardo|vou (aguardar|esperar)|depois (eu )?falo|bye|goodbye|see (you|ya)"
+    r"|talk (to you )?(soon|later)|have a (good|great|nice) (one|day|weekend|evening))\b"
+)
+
+
+def said_goodbye(texts: Iterable[str]) -> bool:
+    """True when the customer said goodbye and asked nothing."""
+    messages = list(texts)
+    return plainly_not_asking(messages) and any(_GOODBYE.search(_normalize(t)) for t in messages)
+
+
 def closes_conversation(texts: Iterable[str]) -> bool:
     """True when there is at least one message and every one of them is a closing."""
     messages = list(texts)
