@@ -117,8 +117,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "(nothing yet: a draft is waiting for approval) {text}",
     },
     "reply_blocked_waiting": {
-        "pt": "(a resposta pronta foi bloqueada para proteger {why})",
-        "en": "(the prepared answer was blocked to protect {why})",
+        "pt": "(a resposta pronta foi bloqueada: trazia {why})",
+        "en": "(the prepared answer was blocked: it held {why})",
     },
     "waiting_nothing": {"pt": "(nada)", "en": "(nothing)"},
     "dnc_default": {
@@ -179,23 +179,29 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "too many replies in a short period",
     },
     "reply_blocked_notice": {
-        "pt": "Bloqueei uma resposta para {number} para proteger {why}. Nada foi enviado.",
-        "en": "I blocked a reply to {number} to protect {why}. Nothing was sent.",
+        "pt": "Bloqueei uma resposta para {number}: ela trazia {why}. Nada foi enviado.",
+        "en": "I blocked a reply to {number}: it held {why}. Nothing was sent.",
     },
     "reason_reply_blocked": {
-        "pt": "uma resposta foi bloqueada para proteger {why}",
-        "en": "a reply was blocked to protect {why}",
+        "pt": "uma resposta foi bloqueada: trazia {why}",
+        "en": "a reply was blocked: it held {why}",
     },
     "egress_other_contact": {"pt": "dados de outro cliente", "en": "another customer's data"},
     "egress_non_public": {"pt": "informação interna", "en": "internal information"},
     "egress_personal_data": {"pt": "dados pessoais", "en": "personal data"},
     "egress_credential": {"pt": "uma credencial", "en": "a credential"},
-    "egress_platform_plan": {"pt": "o plano da plataforma", "en": "the platform's plan"},
-    "egress_price_figure": {
-        "pt": "o cliente de um valor defasado",
-        "en": "the customer from a stale figure",
+    "egress_platform_plan": {
+        "pt": "uma menção ao plano da plataforma",
+        "en": "a mention of the platform's plan",
     },
-    "egress_window_link": {"pt": "as configurações da conta", "en": "the account settings"},
+    "egress_price_figure": {
+        "pt": "um número que pode ser valor ou limite",
+        "en": "a number that could be a price or a limit",
+    },
+    "egress_window_link": {
+        "pt": "o link das configurações da conta",
+        "en": "a link to the account settings",
+    },
     "blocked_draft": {"pt": "[bloqueado: {why}]", "en": "[blocked: {why}]"},
     "reason_decision_unreadable": {
         "pt": "a resposta do assistente não pôde ser lida duas vezes seguidas",

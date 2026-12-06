@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.3
+
+Telling a customer how long the answer takes works on the platform's own number, and a refusal reads as a sentence.
+
+- On the Turbo Notify number a draft that only says how long an answer takes ("within 48 hours", "em até dois dias", up to 72 hours, 180 minutes or 14 days) is no longer refused as a figure. A price, a limit, a trial or any other number is still refused, and so is any text about money.
+- When a draft or a reply is refused, the message to the administrator says what the text held ("the text holds a number that could be a price or a limit") instead of a fragment. The same wording is used for refused knowledge notes and blocked replies.
+
 ## 1.8.1
 
 Plan your day from your WhatsApp.

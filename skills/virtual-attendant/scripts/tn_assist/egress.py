@@ -127,9 +127,41 @@ def talks_about_price(text: str) -> bool:
     return bool(_PRICE_TOPIC.search(_plain(text).replace("feel free", " ")))
 
 
+# How long an answer takes is not a price: "in 48h", "em até dois dias". Only hours, minutes and
+# days, and only up to what a person promises for an answer; a month or a year is how a plan is
+# priced, and a longer span is more likely a trial or a period kept.
+_SPAN_WORDS = {
+    "um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6,
+    "sete": 7, "vinte e quatro": 24, "quarenta e oito": 48, "setenta e duas": 72,
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "twenty four": 24, "twenty-four": 24, "forty eight": 48, "forty-eight": 48,
+    "seventy two": 72, "seventy-two": 72,
+}  # fmt: skip
+_SPAN_UNITS = {"h": 72, "min": 180, "d": 14}  # the most of each that is still an answer time
+_TIME_SPAN = re.compile(
+    r"\b(?:(?P<digits>\d{1,3})\s?|(?P<words>"
+    + "|".join(sorted(map(re.escape, _SPAN_WORDS), key=len, reverse=True))
+    + r")\s+)"
+    r"(?P<unit>h|hs|hr|hrs|horas?|hours?|min|mins|minutos?|minutes?|dias?|days?)\b"
+)
+
+
+def _answer_time(match: re.Match[str]) -> str:
+    """A blank where the span is an answer time, the text itself where it may be a figure."""
+    unit = match["unit"]
+    cap = _SPAN_UNITS["h" if unit[0] == "h" else "min" if unit[:2] == "mi" else "d"]
+    value = int(match["digits"]) if match["digits"] else _SPAN_WORDS[match["words"]]
+    return " " if 0 < value <= cap else match.group(0)
+
+
 def _writes_a_figure(text: str) -> bool:
-    """A number, in digits or in words, outside addresses and the numbering of a list."""
+    """A number, in digits or in words, outside addresses and the numbering of a list.
+
+    An answer time (hours, minutes or days) does not count, unless the text is about money.
+    """
     plain = _HOW_TO.sub(" ", _plain(text))
+    if not _PRICE_TOPIC.search(plain.replace("feel free", " ")):
+        plain = _TIME_SPAN.sub(_answer_time, plain)
     # "v1", "mp4" and "oauth2" are names; a word that starts with a digit is a figure
     return bool(_SPELLED_FIGURE.search(plain)) or any(w[0].isdigit() for w in _WORD.findall(plain))
 

@@ -235,6 +235,7 @@ CONSOLE_STRINGS: dict[str, dict[str, str]] = {
         "pt": "Não criei o rascunho para {number}: {why}.",
         "en": "I did not create the draft for {number}: {why}.",
     },
+    "draft_holds": {"pt": "o texto traz {why}", "en": "the text holds {why}"},
     "draft_unknown": {
         "pt": "essa pessoa não escreveu para o número",
         "en": "that person has not written to the number",

@@ -37,10 +37,15 @@ def _refusal(ws: Workspace, draft: ProposedDraft, lang: Lang) -> tuple[ContactKe
         return None, t("why_opted_out", lang)
     verdict = check_egress(ws, draft.text, contact=key)
     if not verdict.ok:
-        return None, ", ".join(t(f"egress_{reason}", lang) for reason in verdict.reasons)
+        return None, _holds(verdict.reasons, lang)
     if quotes_another_customer(ws, draft.text, contact=key):
-        return None, t("egress_other_contact", lang)
+        return None, _holds(("other_contact",), lang)
     return key, ""
+
+
+def _holds(reasons: tuple[str, ...], lang: Lang) -> str:
+    """What the refused text holds, as a clause that stands after "I did not create the draft"."""
+    return t("draft_holds", lang, why=", ".join(t(f"egress_{reason}", lang) for reason in reasons))
 
 
 def keep_drafts(
