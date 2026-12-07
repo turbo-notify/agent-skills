@@ -740,6 +740,16 @@ def _last_said(ws: Workspace, key: ContactKey) -> str:
     return ""
 
 
+def _asked_lately(ws: Workspace, key: ContactKey) -> bool:
+    """The assistant's last own words (fixed waiting lines skipped) end with a question."""
+    for line in reversed(read_lines(ws, key)):
+        if line.role == "assistant" and line.kind == "message":
+            if wait_words.is_fixed_line(line.text):
+                continue
+            return wait_words.asked_something(line.text)
+    return False
+
+
 def _waiting_words(
     ws: Workspace, key: ContactKey, item: WorkItem, decision: Decision, lang: Lang
 ) -> str:
@@ -751,14 +761,14 @@ def _waiting_words(
     takes its place."""
     said = _said_lately(ws, key)
     hours = wait_words.answer_time_hours(load_config(ws))
-    open_q = wait_words.asked_something(_last_said(ws, key))
+    open_q = _asked_lately(ws, key)
     if wait_words.is_nudge(_turn_texts(ws, key, item)):
         return wait_words.pick(said, lang, wait_words.NUDGE_KEYS, hours, open_question=open_q) or ""
     reply = decision.reply
-    if reply is not None and wait_words.is_fixed_line(reply):
-        reply = None
     if reply is not None:
         reply = wait_words.strip_closing_offer(reply).strip() or None
+    if reply is not None and wait_words.is_fixed_line(reply):
+        reply = None
     if reply is None:
         return (
             wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours, open_question=open_q) or ""
@@ -1109,7 +1119,7 @@ class _Context:
                     customer_lang(self.ws, self.key),
                     wait_words.WAITING_KEYS,
                     wait_words.answer_time_hours(load_config(self.ws)),
-                    open_question=wait_words.asked_something(_last_said(self.ws, self.key)),
+                    open_question=_asked_lately(self.ws, self.key),
                 )
             )
             if self.mode == "auto" and line and line not in _last_said(self.ws, self.key):
@@ -1125,7 +1135,7 @@ class _Context:
                     customer_lang(self.ws, self.key),
                     quiet=False,
                     hours=wait_words.answer_time_hours(load_config(self.ws)),
-                    open_question=wait_words.asked_something(_last_said(self.ws, self.key)),
+                    open_question=_asked_lately(self.ws, self.key),
                 )
             )
         reason = t("reason_reply_blocked", lang, why=why)
@@ -1168,7 +1178,7 @@ def _without_a_price(
             lang,
             quiet=quiet,
             hours=hours,
-            open_question=wait_words.asked_something(_last_said(ws, key)),
+            open_question=_asked_lately(ws, key),
         )
 
     # how long text is kept is not a price: it gets its own fixed words and page. The figures stay
@@ -1223,7 +1233,7 @@ def _without_a_price_while_waiting(
             lang,
             wait_words.WAITING_KEYS,
             hours,
-            open_question=wait_words.asked_something(_last_said(ws, key)),
+            open_question=_asked_lately(ws, key),
         )
         return line or "", False
 
@@ -1268,7 +1278,7 @@ def _turn_texts(ws: Workspace, key: ContactKey, item: WorkItem) -> list[str]:
     words counts as an empty text, so a "?" beside one is not taken for a nudge."""
     wanted = set(item.event_ids)
     return [
-        ln.text or ""
+        (ln.text or "") if ln.type == "text" else ""
         for ln in read_lines(ws, key)
         if ln.event_id in wanted and ln.role == "contact" and ln.kind == "message"
     ]
@@ -1417,7 +1427,7 @@ def apply_contact_decision(
             customer_lang(ws, key),
             quiet=quiet,
             hours=wait_words.answer_time_hours(load_config(ws)),
-            open_question=wait_words.asked_something(_last_said(ws, key)),
+            open_question=_asked_lately(ws, key),
         )
         ctx.say(decision.reply or hand_line)
         if not ctx.blocked:

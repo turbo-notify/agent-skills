@@ -126,18 +126,22 @@ def asks_for_exception(texts: Sequence[str]) -> bool:
 # The last sentence of a reply that only offers more help. It must START with the offer (up to two
 # lead words, as in "And is there anything else?"), so a question that asks for a detail the team
 # needs ("While you wait, what is your order number?") stays.
+_TAIL_EN = (
+    r"(?:\W*$|\W+(?:i|we|that|which|to|for|today)\b|\W+you\W*(?:d|would|need|want|like|wish)\b)"
+)
+_TAIL_PT = r"(?:\W*$|\W+(?:que\ (?:eu|posso|possa)|em|para|pra|hoje|por)\b)"
 _OFFER = re.compile(
-    r"""^\W*(?:\w+\W+){0,2}?(?:
+    rf"""^\W*(?:\w+\W+){{0,2}}?(?:
         (?:is\ there|are\ there|do\ you\ need|would\ you\ like|anything)\b
-          .*\b(?:else|further)(?:\W*$|\W+(?:i|we|you|that|which|to|for|today)\b)
-      | anything\ more(?:\W*$|\W+(?:i|we|you|that|which|to|for|today)\b)
-      | (?:can|may)\ i\ (?:help|assist)\b
-      | mais\ (?:alguma|algum)\ (?:coisa|duvida|pergunta)
-          (?:\W*$|\W+(?:que|em|para|pra|hoje|por)\b)
+          .*\b(?:else|further){_TAIL_EN}
+      | anything\ more{_TAIL_EN}
+      | (?:can|may)\ i\ (?:help|assist)(?:\ you)?
+          (?:\W*$|\W+(?:with|in)\W+(?:anything|something)\W+(?:else|more)\b)
+      | mais\ (?:alguma|algum)\ (?:coisa|duvida|pergunta){_TAIL_PT}
       | algo\ mais\ (?:que|em\ que)\b
-      | posso\ (?:te\ |lhe\ )?ajudar\b
+      | posso\ (?:te\ |lhe\ )?ajudar(?:\W*$|\W+(?:em|com)\W+(?:mais|algo|outra|outro)\b)
       | precisa\ de\ mais\ (?:alguma|algum|nada|ajuda)\b
-      | outra\ duvida\b
+      | outra\ duvida\W*$
     )""",
     re.VERBOSE | re.DOTALL,
 )

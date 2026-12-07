@@ -518,3 +518,65 @@ def test_a_curly_apostrophe_does_not_hide_a_request_for_an_exception(words: str)
 )
 def test_a_word_that_only_starts_with_a_stem_is_not_an_exception_request(words: str) -> None:
     assert not asks_for_exception([words])
+
+
+# --- round 2 ---------------------------------------------------------------------------------
+
+
+def test_a_copied_fixed_line_with_an_offer_is_not_sent_twice(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "ok but when will they answer me today?", FakeHarness(say(None)))
+    first = got(rig)[-1]
+    copied = f"{first} Is there anything else I can help you with?"
+    customer(rig, "Open Numbers please", FakeHarness(say("Open Numbers.", about_plans=False)))
+    customer(rig, "and today?", FakeHarness(say(copied, about_plans=False)))
+    assert got(rig).count(first) == 1
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Was there anything else you saw damaged in the box?",
+        "Is there anything else you noticed about the package?",
+        "Posso ajudar a adiantar: qual é o e-mail da conta?",
+        "Outra dúvida: o produto chegou com nota fiscal?",
+        "Can I help speed it up, what is the e-mail of the account?",
+        "Tem mais alguma coisa que você lembre sobre a entrega?",
+    ],
+)
+def test_a_question_that_asks_for_a_detail_is_kept_whole(reply: str) -> None:
+    assert strip_closing_offer(reply) == reply
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["Can I help you with anything else?", "Posso ajudar em mais alguma coisa?", "Outra dúvida?"],
+)
+def test_the_usual_offers_are_still_cut(reply: str) -> None:
+    assert strip_closing_offer(reply) == ""
+
+
+def test_a_caption_on_a_photo_is_never_a_nudge(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    image = f.inbound_text(
+        sender=f.ANA, content_type="image", preview="??", created_at=rig._stamp()
+    )
+    rig.api.add(image)
+    rig.api.texts[image["data"]["id"]] = "??"
+    reply = "I can't see images. Could you describe in words what the screen shows?"
+    rig.cycle(FakeHarness(say(reply, about_plans=False)))
+    assert got(rig)[-1] == reply
+
+
+def test_the_open_question_stays_open_through_a_nudge(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    customer(
+        rig,
+        "The candle arrived broken, I want my money back",
+        FakeHarness(
+            say("A person will look. When did you receive the order?", escalate=CALL, language="en")
+        ),
+    )
+    customer(rig, "any news?", FakeHarness(say(None)))
+    customer(rig, "??", FakeHarness(say(None)))
+    assert got(rig)[-2:] == [t("waiting_sorry_again", "en"), t("waiting_sorry_third", "en")]
