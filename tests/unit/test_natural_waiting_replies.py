@@ -1044,3 +1044,79 @@ def test_a_plans_question_about_one_more_number_still_gets_the_page(tmp_path: Pa
         FakeHarness(say("x", about_plans=True)),
     )
     assert PAGE in got(rig)[-1]
+
+
+# --- round 4, third reviewer ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Does the Business plan include priority support? How much is it?",
+        "O plano Business tem suporte prioritário? Quanto custa?",
+        "Quantos contatos tem o plano de graça?",
+        "How many contacts do I get for free?",
+        "Tem plano com atendente humano? Quanto custa?",
+        "Is the plan free of charge?",
+    ],
+)
+def test_a_plans_question_with_priority_free_or_human_is_not_a_request(words: str) -> None:
+    assert not asks_for_exception([words])
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Vocês podem liberar mais contatos pra mim?",
+        "Pode me liberar mais um contato?",
+        "Consegue me liberar o envio?",
+        "Tem como me dar só mais um contato?",
+        "Poderia nos dar só mais um número?",
+        "Teria como liberar pra mim?",
+        "Pode me dar prioridade?",
+        "Pode me dar uns contatos de graça?",
+        "Could you let me use it for free this month?",
+        "Can you give me priority please",
+    ],
+)
+def test_every_way_of_asking_the_team_for_something_is_caught(words: str) -> None:
+    assert asks_for_exception([words])
+
+
+def test_a_copied_line_in_other_case_is_dropped() -> None:
+    line = t("waiting_default", "pt")
+    reply = f"Obrigada, {line[0].lower()}{line[1:]} Abrimos pela manhã."
+    assert drop_said(reply, line) == "Obrigada, Abrimos pela manhã."
+
+
+def test_the_curly_apostrophe_and_line_breaks_are_normalized_where_lines_are_picked() -> None:
+    line = t("waiting_default", "en")
+    assert pick(line.replace("'", "’"), "en", WAITING_KEYS) == t("waiting_still", "en")
+    assert pick(line.replace(": ", ":\n"), "en", WAITING_KEYS) == t("waiting_still", "en")
+
+
+def test_a_curly_copy_followed_by_new_words_keeps_only_the_new_words(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "ok", FakeHarness(say(None, about_plans=False)))
+    first = got(rig)[-1]
+    customer(
+        rig,
+        "when do you open?",
+        FakeHarness(say(first.replace("'", "’") + " We open in the morning.", about_plans=False)),
+    )
+    assert got(rig)[-1] == "We open in the morning."
+
+
+def test_a_nudge_needs_ten_minutes_after_the_last_words(tmp_path: Path) -> None:
+    sooner = _waiting(tmp_path / "sooner")
+    sooner.at += timedelta(minutes=5)
+    customer(sooner, "??", FakeHarness(say("Which order do you mean?", about_plans=False)))
+    assert got(sooner)[-1] == "Which order do you mean?"
+    later = _waiting(tmp_path / "later")
+    later.at += timedelta(minutes=13)
+    customer(later, "??", FakeHarness(say("Which order do you mean?", about_plans=False)))
+    assert got(later)[-1] == t("waiting_sorry", "en")
+
+
+def test_a_hand_off_said_in_the_other_language_reads_as_passed_on() -> None:
+    assert hand_off(t("handoff_default", "pt"), "en", quiet=False) == t("handoff_followup", "en")

@@ -121,12 +121,19 @@ _ASK = (
     r"(?:me\W+|nos\W+)?"
 )
 _EXCEPTION_STEMS = re.compile(
-    r"(?<![a-z])(?:exception|excecao|free of charge|for free\b|de graca|waive|prioriz|priorit|"
+    r"(?<![a-z])(?:exception|excecao|waive|prioriz|prioriti[sz]|"
+    r"(?:can|could|would|please)\W+(?:you\W+)?(?:\w+\W+){0,3}priority|"
+    r"(?:can|could|would)\W+(?:you|i|we)\W+(?:\w+\W+){0,5}(?:for free\b|free of charge)|"
+    r"(?:free of charge|for free|de graca)\W+(?:please|pls|por favor)|"
     r"can'?t afford|cannot afford|nao posso pagar|nao tenho como pagar|can'?t pay|cannot pay|"
-    r"uma vez so|so uma vez|atendente humano|"
+    r"uma vez so|so uma vez|"
     r"falar com (?:um |uma |o |a )?(?:atendente|humano|pessoa)|"
     r"(?:quero|preciso)\W+(?:de\W+)?(?:um\W+|uma\W+)?(?:humano|pessoa|atendente)|"
     r"(?:speak|talk)\W+(?:with|to)\W+(?:a\W+)?(?:human|person|someone)|need\W+a\W+human|"
+    + _ASK
+    + r"(?:\w+\W+){0,3}prioridade|"
+    + _ASK
+    + r"(?:\w+\W+){0,4}de graca|"
     + _ASK
     + r"liberar|"
     + _ASK
@@ -309,7 +316,7 @@ def drop_said(reply: str, said: str) -> str:
         for key in HAND_OFF_KEYS:
             line = normalize(t(key, lang))
             if line in heard:
-                body, count = re.subn(_loose(line) + time_part, "", body)
+                body, count = re.subn(_loose(line) + time_part, "", body, flags=re.IGNORECASE)
                 changed = changed or count > 0
     if not changed:
         return reply
@@ -317,7 +324,7 @@ def drop_said(reply: str, said: str) -> str:
     body = re.sub(r"[^.!?\n]*:\s*$", "", body.rstrip())  # a lead-in ("I said:") with nothing after
     for lang in languages:  # the time sentence, said lately, goes with the line it belongs to
         before, after = STRINGS["answer_time_line"][lang].split("{hours}")
-        pattern = re.compile(rf"{_loose(before)}\s*\d+\s*{_loose(after)}")
+        pattern = re.compile(rf"{_loose(before)}\s*\d+\s*{_loose(after)}", re.IGNORECASE)
         body = pattern.sub(lambda m: "" if normalize(m.group(0)) in heard else m.group(0), body)
     body = re.sub(r"[ \t]{2,}", " ", body)
     body = re.sub(r"[ \t]*\n[ \t]*", "\n", body)
