@@ -46,8 +46,11 @@ def answer_time_hours(config: Mapping[str, Any]) -> int:
     return value if MIN_HOURS <= value <= MAX_HOURS else 0
 
 
+_APOSTROPHES = {ord(mark): "'" for mark in "\u2019\u2018\u02bc\u0060\u00b4"}
+
+
 def _plain(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text.lower())
+    decomposed = unicodedata.normalize("NFKD", text.lower().translate(_APOSTROPHES))
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
@@ -106,19 +109,18 @@ def is_nudge(texts: Sequence[str]) -> bool:
 # Stems of what a customer says when asking the team for something outside the price list: an
 # exception, a waiver, priority, a person. A message with one is a request for the team, not a
 # question about the pricing page. Matched on plain (accent-free, lower case) text.
-_EXCEPTION_STEMS = (
-    "exception", "excecao", "free of charge", "for free", "de graca", "gratuit", "waive",
-    "prioriz", "priorit", "urgent", "human", "humano", "instructor", "professor", "student",
-    "estudante", "aluno", "afford", "nao posso pagar", "can't pay", "cannot pay", "discount",
-    "desconto", "one-time", "uma vez so", "support agent", "atendente", "the team", "a equipe",
-)  # fmt: skip
+_EXCEPTION_STEMS = re.compile(
+    r"(?<![a-z])(?:exception|excecao|free of charge|for free\b|de graca|gratuit|waive|prioriz|"
+    r"priorit|urgent|human|humano|instructor|professor|student|estudante|aluno|afford|"
+    r"nao posso pagar|can'?t pay|cannot pay|discount|desconto|one-time|uma vez so|support agent|"
+    r"atendente|the team\b|a equipe\b)"
+)
 
 
 def asks_for_exception(texts: Sequence[str]) -> bool:
     """The customer asks the team for something (an exception, priority, a person) rather than
     what a plan costs."""
-    plain = _plain(" ".join(texts))
-    return any(stem in plain for stem in _EXCEPTION_STEMS)
+    return _EXCEPTION_STEMS.search(_plain(" ".join(texts))) is not None
 
 
 # The last sentence of a reply that only offers more help. It must START with the offer (up to two
@@ -126,10 +128,12 @@ def asks_for_exception(texts: Sequence[str]) -> bool:
 # needs ("While you wait, what is your order number?") stays.
 _OFFER = re.compile(
     r"""^\W*(?:\w+\W+){0,2}?(?:
-        (?:is\ there|are\ there|do\ you\ need|would\ you\ like|anything)\b.*\b(?:else|further)\b
-      | anything\ more\b
+        (?:is\ there|are\ there|do\ you\ need|would\ you\ like|anything)\b
+          .*\b(?:else|further)(?:\W*$|\W+(?:i|we|you|that|which|to|for|today)\b)
+      | anything\ more(?:\W*$|\W+(?:i|we|you|that|which|to|for|today)\b)
       | (?:can|may)\ i\ (?:help|assist)\b
-      | mais\ (?:alguma|algum)\ (?:coisa|duvida|pergunta)\b
+      | mais\ (?:alguma|algum)\ (?:coisa|duvida|pergunta)
+          (?:\W*$|\W+(?:que|em|para|pra|hoje|por)\b)
       | algo\ mais\ (?:que|em\ que)\b
       | posso\ (?:te\ |lhe\ )?ajudar\b
       | precisa\ de\ mais\ (?:alguma|algum|nada|ajuda)\b

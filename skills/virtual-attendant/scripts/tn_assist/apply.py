@@ -752,7 +752,7 @@ def _waiting_words(
     said = _said_lately(ws, key)
     hours = wait_words.answer_time_hours(load_config(ws))
     open_q = wait_words.asked_something(_last_said(ws, key))
-    if wait_words.is_nudge(_asked(ws, key, item)):
+    if wait_words.is_nudge(_turn_texts(ws, key, item)):
         return wait_words.pick(said, lang, wait_words.NUDGE_KEYS, hours, open_question=open_q) or ""
     reply = decision.reply
     if reply is not None and wait_words.is_fixed_line(reply):
@@ -1260,6 +1260,17 @@ def _asked(ws: Workspace, key: ContactKey, item: WorkItem) -> list[str]:
         ln.text
         for ln in read_lines(ws, key)
         if ln.event_id in wanted and ln.role == "contact" and ln.text
+    ]
+
+
+def _turn_texts(ws: Workspace, key: ContactKey, item: WorkItem) -> list[str]:
+    """What the customer wrote in each message this turn answers; a photo or a voice note with no
+    words counts as an empty text, so a "?" beside one is not taken for a nudge."""
+    wanted = set(item.event_ids)
+    return [
+        ln.text or ""
+        for ln in read_lines(ws, key)
+        if ln.event_id in wanted and ln.role == "contact" and ln.kind == "message"
     ]
 
 

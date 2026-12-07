@@ -452,3 +452,69 @@ def test_and_then_asks_the_assistant_to_go_on_while_waiting(tmp_path: Path) -> N
         FakeHarness(say("Next, scan the code with your phone.", about_plans=False)),
     )
     assert got(rig)[-1] == "Next, scan the code with your phone."
+
+
+# --- round 1, third reviewer --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Thanks, I passed that on. Was anything else damaged?",
+        "Chegou mais alguma coisa quebrada?",
+        "Did anything else arrive broken?",
+        "Is there anything else missing from the box?",
+        "Faltou mais alguma coisa no pacote?",
+        "Do you need anything else changed on the order?",
+    ],
+)
+def test_a_detail_question_that_holds_the_offer_words_is_kept(reply: str) -> None:
+    assert strip_closing_offer(reply) == reply
+
+
+@pytest.mark.parametrize(
+    ("reply", "kept"),
+    [
+        ("Tem mais alguma dúvida?", ""),
+        ("Quer saber mais alguma coisa?", ""),
+        ("Anything else I can do for you today?", ""),
+        ("The team has it. Is there anything else?", "The team has it."),
+    ],
+)
+def test_a_closing_offer_in_either_language_is_still_cut(reply: str, kept: str) -> None:
+    assert strip_closing_offer(reply) == kept
+
+
+def test_a_photo_with_a_question_mark_beside_it_is_not_a_nudge(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    image = f.inbound_text(sender=f.ANA, content_type="image", preview="", created_at=rig._stamp())
+    rig.api.add(image)
+    question = f.inbound_text(sender=f.ANA, preview="??", created_at=rig._stamp())
+    rig.api.add(question)
+    rig.api.texts[question["data"]["id"]] = "??"
+    reply = "I can't see images. Could you describe in words what is wrong with it?"
+    rig.cycle(FakeHarness(say(reply, about_plans=False)))
+    assert got(rig)[-1] == reply
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "I can’t pay right now, could you release just this one?",
+        "i cant pay now, only this one",
+        "I can't pay",
+    ],
+)
+def test_a_curly_apostrophe_does_not_hide_a_request_for_an_exception(words: str) -> None:
+    assert asks_for_exception([words])
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Is the Business plan good for freelancers?",
+        "Is there a plan for the teams of a company?",
+    ],
+)
+def test_a_word_that_only_starts_with_a_stem_is_not_an_exception_request(words: str) -> None:
+    assert not asks_for_exception([words])
