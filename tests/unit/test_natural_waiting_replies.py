@@ -951,3 +951,71 @@ def test_an_opt_out_while_waiting_is_confirmed_as_an_opt_out(tmp_path: Path) -> 
         FakeHarness(say("Understood, I will stop.", state="do_not_contact")),
     )
     assert got(rig)[-1] == t("dnc_default", "en")
+
+
+# --- round 4 ---------------------------------------------------------------------------------
+
+
+def test_after_a_goodbye_the_price_safeguard_still_calls_a_person_in_few_words(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path, ai_notice=False, own_platform=PAGE)
+    customer(
+        rig,
+        "fui cobrado duas vezes no plano. Obrigado, vou aguardar, até mais",
+        FakeHarness(say("Ok, até mais!", about_plans=False, language="pt")),
+    )
+    assert got(rig)[-1] == t("handoff_quiet", "pt")
+
+
+def test_a_customer_in_a_third_language_keeps_the_models_words_on_a_nudge(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "ok", FakeHarness(say("Gracias, entendido.", about_plans=False, language="es")))
+    rig.at += timedelta(minutes=40)
+    reply = "Lo siento por la espera, tu caso sigue con el equipo."
+    customer(rig, "??", FakeHarness(say(reply, about_plans=False, language="es")))
+    assert got(rig)[-1] == reply
+
+
+def test_a_question_mark_is_judged_when_it_was_written_not_when_it_was_read(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    customer(
+        rig,
+        "The candle arrived broken, I want my money back",
+        FakeHarness(say("A person will look. When did it arrive?", escalate=CALL, language="en")),
+    )
+    raw = f.inbound_text(sender=f.ANA, preview="?", created_at=rig._stamp())
+    rig.api.add(raw)
+    rig.api.texts[raw["data"]["id"]] = "?"
+    rig.at += timedelta(minutes=40)  # the runner only got to it much later
+    reply = "Sorry, I mean the day the candle came."
+    rig.cycle(FakeHarness(say(reply, language="en")))
+    assert got(rig)[-1] == reply
+
+
+@pytest.mark.parametrize(
+    "template",
+    ['I said: "{line}"', "Eu disse:\n\n{line}", "I said: «{line}»"],
+)
+def test_a_quoted_fixed_line_leaves_no_empty_lead_in(template: str) -> None:
+    line = t("waiting_default", "en")
+    assert drop_said(template.format(line=line), line) == ""
+
+
+def test_an_offer_before_a_copied_line_is_cut_too(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "ok", FakeHarness(say(None, about_plans=False)))
+    first = got(rig)[-1]
+    customer(
+        rig,
+        "thanks, I wrote the number",
+        FakeHarness(
+            say(
+                f"Thanks for telling me. Is there anything else I can help with? {first}",
+                about_plans=False,
+            )
+        ),
+    )
+    assert got(rig)[-1] == "Thanks for telling me."

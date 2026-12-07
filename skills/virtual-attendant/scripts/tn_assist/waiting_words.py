@@ -305,6 +305,8 @@ def drop_said(reply: str, said: str) -> str:
                 changed = changed or count > 0
     if not changed:
         return reply
+    body = re.sub(r"[\"'“”«»]\s*[\"'“”«»]", "", body)  # the quotes of a line that was taken out
+    body = re.sub(r"[^.!?\n]*:\s*$", "", body.rstrip())  # a lead-in ("I said:") with nothing after
     for lang in languages:  # the time sentence, said lately, goes with the line it belongs to
         before, after = STRINGS["answer_time_line"][lang].split("{hours}")
         pattern = re.compile(rf"{_loose(before)}\s*\d+\s*{_loose(after)}")

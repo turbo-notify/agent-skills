@@ -755,11 +755,25 @@ def _asked_lately(ws: Workspace, key: ContactKey) -> bool:
 NUDGE_AFTER = timedelta(minutes=10)
 
 
-def _since_last_said(ws: Workspace, key: ContactKey, now: datetime) -> timedelta:
-    """How long ago the assistant last wrote to this customer (a long time when it never did)."""
-    for line in reversed(read_lines(ws, key)):
+def _since_last_said(ws: Workspace, key: ContactKey, item: WorkItem, now: datetime) -> timedelta:
+    """How long the customer waited after the assistant's last words, up to when they wrote (not
+    to when the runner got to it: an asleep Mac or a retry must not turn an answer to the
+    assistant's own question into a nudge). A long time when the assistant never wrote."""
+    lines = read_lines(ws, key)
+    wanted = set(item.event_ids)
+    wrote = min(
+        (
+            parse_iso(ln.at)
+            for ln in lines
+            if ln.event_id in wanted and ln.role == "contact" and ln.at
+        ),
+        default=now,
+    )
+    for line in reversed(lines):
         if line.role == "assistant" and line.kind == "message" and line.at:
-            return now - parse_iso(line.at)
+            said_at = parse_iso(line.at)
+            if said_at <= wrote:
+                return wrote - said_at
     return timedelta(days=1)
 
 
@@ -775,16 +789,22 @@ def _waiting_words(
     said = _said_lately(ws, key)
     hours = wait_words.answer_time_hours(load_config(ws))
     open_q = _asked_lately(ws, key)
-    if _since_last_said(ws, key, now) >= NUDGE_AFTER and wait_words.is_nudge(
-        _turn_texts(ws, key, item)
+    spoken = (load_state(ws, key).language or "").lower()
+    lines_exist = not spoken or spoken.startswith(("pt", "en"))  # the fixed lines are pt and en
+    if (
+        lines_exist
+        and _since_last_said(ws, key, item, now) >= NUDGE_AFTER
+        and wait_words.is_nudge(_turn_texts(ws, key, item))
     ):
         return wait_words.pick(said, lang, wait_words.NUDGE_KEYS, hours, open_question=open_q) or ""
     reply = decision.reply
+    business = str(load_config(ws).get("business_name") or "")
     if reply is not None:
-        business = str(load_config(ws).get("business_name") or "")
         reply = wait_words.strip_closing_offer(reply, business).strip() or None
     if reply is not None:
         reply = wait_words.drop_said(reply, said).strip() or None
+    if reply is not None:  # an offer that was only last once the copied line was gone
+        reply = wait_words.strip_closing_offer(reply, business).strip() or None
     if reply is not None and wait_words.is_fixed_line(reply):
         reply = None
     if reply is None:
@@ -1410,12 +1430,14 @@ def apply_contact_decision(
 
     # Turbo Notify's own attendant never words a price: the pricing page is named by this code
     page = own_platform(load_config(ws))
+    safeguard_words = False  # the reply is a fixed line the code chose, not a model copy
     if page and decision.reply:
         words, handing = _without_a_price(
             ws, item, key, decision, escalation is not None, page, waiting
         )
         if words is not None:
             decision = replace(decision, reply=words)
+            safeguard_words = True
         if handing:
             escalation = Escalation(t("reason_price_unsure", lang), "", "normal")
 
@@ -1448,7 +1470,7 @@ def apply_contact_decision(
             open_question=_asked_lately(ws, key),
         )
         own_words = decision.reply
-        if own_words:
+        if own_words and not safeguard_words:
             own_words = wait_words.drop_said(own_words, _said_lately(ws, key)).strip()
             if wait_words.is_fixed_line(own_words):
                 own_words = ""  # a copied hand-off line is not an answer
