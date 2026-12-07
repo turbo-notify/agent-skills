@@ -9,7 +9,7 @@
       "name": "turbo-notify",
       "source": "./",
       "description": "Connect WhatsApp to your AI agent: summarize your WhatsApp chats and plan your day, run errands with approval and answer customers with a virtual attendant.",
-      "version": "1.8.3",
+      "version": "1.8.4",
       "author": {
         "name": "Turbo Notify"
       }

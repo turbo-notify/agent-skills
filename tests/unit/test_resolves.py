@@ -18,6 +18,7 @@ from tests.unit.test_console_keeps_replies import Rig
 from tn_assist import live
 from tn_assist.chat_text import for_whatsapp
 from tn_assist.config import load_config, save_config
+from tn_assist.i18n import t
 from tn_assist.memory import Policy
 from tn_assist.paths import ContactKey
 from tn_assist.pending import is_yes
@@ -95,7 +96,7 @@ def test_a_model_with_nothing_to_say_never_leaves_silence_twice_in_the_same_word
     rig = waiting(tmp_path)
     customer(rig, "e então?", FakeHarness(say(None)))
     first = got(rig)[-1]
-    assert "A equipe já foi avisada" in first
+    assert first == t("waiting_sorry", "pt")
     customer(rig, "alô???", FakeHarness(say(None)))
     assert got(rig).count(first) == 1
 
@@ -170,7 +171,7 @@ def test_unreadable_answers_while_waiting_end_in_words_not_in_a_crash(
     rig.cycle(FakeHarness(garbage))
     rig.cycle(FakeHarness(garbage))
     assert load_state(rig.ws, ANA).state is ContactState.HANDOFF
-    assert "A equipe já foi avisada" in got(rig)[-1]
+    assert got(rig)[-1] == t("waiting_sorry", "pt")
 
 
 def test_a_model_outage_while_waiting_is_retried(tmp_path: Path) -> None:
@@ -179,9 +180,9 @@ def test_a_model_outage_while_waiting_is_retried(tmp_path: Path) -> None:
     def down(child: Any) -> str:
         raise ChildFailed("down")
 
-    raw = f.inbound_text(preview="e então?", created_at=rig._stamp())
+    raw = f.inbound_text(preview="e vocês entregam no sábado?", created_at=rig._stamp())
     rig.api.add(raw)
-    rig.api.texts[raw["data"]["id"]] = "e então?"
+    rig.api.texts[raw["data"]["id"]] = "e vocês entregam no sábado?"
     rig.cycle(down)  # type: ignore[arg-type]
     assert got(rig) == [CALLED]
     rig.at += timedelta(hours=1)
@@ -432,7 +433,7 @@ def test_a_model_that_only_ever_asks_for_pages_calls_a_person(
     customer(rig, "como funciona?", turns)  # type: ignore[arg-type]
     assert len(turns.seen) == 2
     assert load_state(rig.ws, ANA).state is ContactState.HANDOFF
-    assert "Chamei uma pessoa" in got(rig)[-1]
+    assert got(rig)[-1] == t("handoff_default", "pt")
 
 
 def test_an_address_outside_the_list_is_never_fetched(
@@ -583,7 +584,7 @@ def test_blocked_answers_while_waiting_do_not_flood_anyone(tmp_path: Path) -> No
     for fruit in words.split():
         customer(rig, f"{fruit} {fruit[::-1]}?", FakeHarness(say(f"O número é {f.BRUNO}.")))
     assert sum("precisa de uma pessoa" in text for text in told(rig)) == calls
-    assert sum("A equipe já foi avisada" in text for text in got(rig)) == 1
+    assert sum(t("waiting_default", "pt") in text for text in got(rig)) == 1
     assert not any(f.BRUNO in text for text in got(rig))
     assert len([t_ for t_ in told(rig) if "bloqueada" in t_]) <= 2
 

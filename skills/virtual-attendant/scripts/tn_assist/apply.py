@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Union
 
+from tn_assist import waiting_words as wait_words
 from tn_assist.chat_text import for_whatsapp
 from tn_assist.closing import (
     closes_conversation,
@@ -32,7 +33,7 @@ from tn_assist.egress import (
     talks_about_price,
 )
 from tn_assist.guidance import current, keep
-from tn_assist.i18n import STRINGS, t
+from tn_assist.i18n import STRINGS, Lang, t
 from tn_assist.memory import (
     AUTO_RESUME_MIN_MINUTES,
     Card,
@@ -739,14 +740,41 @@ def _last_said(ws: Workspace, key: ContactKey) -> str:
     return ""
 
 
+def _waiting_words(
+    ws: Workspace, key: ContactKey, item: WorkItem, decision: Decision, lang: Lang
+) -> str:
+    """What the customer who waits for a person is told (spec 2026-12-07 natural waiting replies).
+
+    A nudge ("?") is answered by the code, whatever the model wrote: the model cannot know the
+    state of the team. Otherwise the model's own words stay, minus a closing offer of more help;
+    when it wrote nothing, or only a hand-off line, the next waiting wording not said lately
+    takes its place."""
+    said = _said_lately(ws, key)
+    hours = wait_words.answer_time_hours(load_config(ws))
+    if wait_words.is_nudge(_asked(ws, key, item)):
+        return wait_words.pick(said, lang, wait_words.NUDGE_KEYS, hours) or ""
+    reply = decision.reply
+    if reply is not None and wait_words.said_any(reply, wait_words.HAND_OFF_KEYS):
+        reply = None
+    if reply is not None:
+        reply = wait_words.strip_closing_offer(reply).strip() or None
+    if reply is None:
+        return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or ""
+    return reply
+
+
 def _keep_serving(
-    ws: Workspace, key: ContactKey, ctx: _Context, decision: Decision, now: datetime, mode: Mode
+    ws: Workspace,
+    key: ContactKey,
+    ctx: _Context,
+    decision: Decision,
+    now: datetime,
+    mode: Mode,
+    item: WorkItem,
 ) -> list[Action]:
     """A turn while a person is awaited: answer, add no second call, say who wrote."""
     lang = customer_lang(ws, key)
-    reply = decision.reply
-    if reply is None or reply in (t("handoff_default", lang), t("handoff_quiet", lang)):
-        reply = t("waiting_default", lang)
+    reply = _waiting_words(ws, key, item, decision, lang)
     if reply == _last_said(ws, key):
         reply = ""  # the same sentence twice is a machine talking
     if reply:
@@ -1069,15 +1097,32 @@ class _Context:
         self.why = why
         if load_state(self.ws, self.key).state is ContactState.HANDOFF:
             # already waiting: no second call, no second notice of one, and no sentence twice
-            line = t("waiting_default", customer_lang(self.ws, self.key))
-            if self.mode == "auto" and line not in _last_said(self.ws, self.key):
+            said = _said_lately(self.ws, self.key)
+            line = (
+                None
+                if wait_words.said_any(said, wait_words.HAND_OFF_KEYS)
+                else wait_words.pick(
+                    said,
+                    customer_lang(self.ws, self.key),
+                    wait_words.WAITING_KEYS,
+                    wait_words.answer_time_hours(load_config(self.ws)),
+                )
+            )
+            if self.mode == "auto" and line and line not in _last_said(self.ws, self.key):
                 self._emit(line)
                 _count_reply(self.ws, self.key, self.now)
             return
         if self.mode == "assist":
             self._emit(t("blocked_draft", lang, why=why), blocked=True)
         else:
-            self._emit(t("handoff_default", customer_lang(self.ws, self.key)))
+            self._emit(
+                wait_words.hand_off(
+                    _said_lately(self.ws, self.key),
+                    customer_lang(self.ws, self.key),
+                    quiet=False,
+                    hours=wait_words.answer_time_hours(load_config(self.ws)),
+                )
+            )
         reason = t("reason_reply_blocked", lang, why=why)
         self.out += _open_escalation(
             self.ws,
@@ -1095,11 +1140,18 @@ def _without_a_price(
     decision: Decision,
     escalating: bool,
     page: str,
+    waiting: bool = False,
 ) -> tuple[str | None, bool]:
     """The fixed words that replace the model's reply on the platform's own attendant (``None``:
-    keep it), and whether the conversation also goes to a person."""
+    keep it), and whether the conversation also goes to a person.
+
+    While a person is awaited (``waiting``) the customer is already with the team: a request for
+    an exception, priority or a person is answered with the waiting words, never with the pricing
+    page, and nothing here calls a person a second time."""
     lang = customer_lang(ws, key)
     wrote = _unanswered_texts(ws, key, item)
+    if waiting:
+        return _without_a_price_while_waiting(ws, item, key, decision, page, lang)
     # after a goodbye, the line that calls a person asks for nothing
     called = "handoff_quiet" if said_goodbye(wrote) else "handoff_default"
     # how long text is kept is not a price: it gets its own fixed words and page. The figures stay
@@ -1127,6 +1179,37 @@ def _without_a_price(
     if again in said:
         return t(called, lang), True
     if line in said:  # the same sentence twice reads as a machine that did not listen
+        return again, False
+    return line, False
+
+
+def _without_a_price_while_waiting(
+    ws: Workspace, item: WorkItem, key: ContactKey, decision: Decision, page: str, lang: Lang
+) -> tuple[str | None, bool]:
+    """The price safeguard for a customer who already waits for a person: no second call."""
+    asked = _asked(ws, key, item)
+    hours = wait_words.answer_time_hours(load_config(ws))
+    said = _said_lately(ws, key)
+    if decision.state == "do_not_contact":
+        return t("dnc_default", lang), False
+    worded = decision.about_plans is True or talks_about_price(decision.reply or "")
+    unsure = not worded and (decision.about_plans is None or talks_about_price("\n".join(asked)))
+    exception = wait_words.asks_for_exception(asked)
+    if decision.about_retention and not exception and not worded:
+        line = t("retention_line", lang, url=page)
+        if line not in said:
+            return line, False
+        return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or "", False
+    if not (worded or decision.about_retention or unsure):
+        return None, False
+    if exception or not worded:
+        # the team decides this one: the waiting words, not a page that cannot answer it
+        return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or "", False
+    line = t("pricing_page", lang, url=page)
+    if line in said:
+        again = t("pricing_again", lang, url=page)
+        if again in said:
+            return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or "", False
         return again, False
     return line, False
 
@@ -1256,7 +1339,9 @@ def apply_contact_decision(
     # Turbo Notify's own attendant never words a price: the pricing page is named by this code
     page = own_platform(load_config(ws))
     if page and decision.reply:
-        words, handing = _without_a_price(ws, item, key, decision, escalation is not None, page)
+        words, handing = _without_a_price(
+            ws, item, key, decision, escalation is not None, page, waiting
+        )
         if words is not None:
             decision = replace(decision, reply=words)
         if handing:
@@ -1277,14 +1362,19 @@ def apply_contact_decision(
         return ctx.out
 
     if waiting:
-        return _keep_serving(ws, key, ctx, decision, now, mode)
+        return _keep_serving(ws, key, ctx, decision, now, mode, item)
 
     if escalation is not None:
         # a silence the words did not allow calls a person; where they asked no question (a long
         # goodbye, mostly) the line asks for nothing
         quiet = silence and plainly_not_asking(_unanswered_texts(ws, key, item))
-        fallback = "handoff_quiet" if quiet else "handoff_default"
-        ctx.say(decision.reply or t(fallback, customer_lang(ws, key)))
+        hand_line = wait_words.hand_off(
+            _said_lately(ws, key),
+            customer_lang(ws, key),
+            quiet=quiet,
+            hours=wait_words.answer_time_hours(load_config(ws)),
+        )
+        ctx.say(decision.reply or hand_line)
         if not ctx.blocked:
             _remember(ws, key, decision, now)
             ctx.out += _open_escalation(ws, key, escalation, now, load_state(ws, key))

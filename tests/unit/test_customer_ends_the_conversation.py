@@ -13,13 +13,14 @@ import pytest
 from tests.support.fakes import FakeHarness
 from tests.unit.test_console_keeps_replies import Rig
 from tests.unit.test_resolves import ANA, customer, got, say, told, waiting
+from tn_assist.i18n import t
 from tn_assist.state import ContactState, load_state
 
 ROOT = Path(__file__).resolve().parents[2]
 GOODBYE = "Não tenho nada mais para tratar além disso. Vou aguardar. Obrigado e até mais"
 
 
-TOLD = "Certo. A equipe já foi avisada e responde por aqui."
+TOLD = t("waiting_default", "pt")
 
 
 @pytest.mark.parametrize(
@@ -44,6 +45,8 @@ def test_a_refused_silence_while_waiting_asks_nothing_and_dismisses_nobody(
 def test_a_model_with_no_words_while_waiting_asks_for_nothing(tmp_path: Path) -> None:
     rig = waiting(tmp_path)
     customer(rig, "e então", FakeHarness(say(None)))
+    assert got(rig)[-1] == t("waiting_sorry", "pt")  # a nudge: the wait is acknowledged
+    customer(rig, "pode me dizer como funciona o envio", FakeHarness(say(None)))
     assert got(rig)[-1] == TOLD
 
 
@@ -51,7 +54,9 @@ def test_the_same_line_is_not_said_twice_in_a_row(tmp_path: Path) -> None:
     rig = waiting(tmp_path)
     customer(rig, GOODBYE, FakeHarness(say(None, no_reply_needed=True)))
     customer(rig, "então tá, fico no aguardo, até", FakeHarness(say(None, no_reply_needed=True)))
-    assert got(rig).count(TOLD) == 1
+    sent = got(rig)
+    assert sent.count(TOLD) == 1
+    assert len(sent) == len(set(sent))  # no line twice; the second turn used another wording
 
 
 def test_a_refused_silence_with_no_call_open_calls_a_person_and_asks_nothing(
@@ -59,7 +64,7 @@ def test_a_refused_silence_with_no_call_open_calls_a_person_and_asks_nothing(
 ) -> None:
     rig = Rig(tmp_path, ai_notice=False)
     customer(rig, GOODBYE, FakeHarness(say(None, no_reply_needed=True)))
-    assert got(rig) == ["Certo. Avisei uma pessoa da equipe, que responde por aqui."]
+    assert got(rig) == [t("handoff_quiet", "pt")]
     assert load_state(rig.ws, ANA).state is ContactState.HANDOFF
 
 
@@ -68,7 +73,7 @@ def test_a_refused_silence_over_a_question_still_invites_the_customer_to_go_on(
 ) -> None:
     rig = Rig(tmp_path, ai_notice=False)
     customer(rig, "e o frete?", FakeHarness(say(None, no_reply_needed=True)))
-    assert "pode me contar mais" in got(rig)[-1]
+    assert got(rig)[-1] == t("handoff_default", "pt")
 
 
 OWN = "https://turbonotify.com/pricing"

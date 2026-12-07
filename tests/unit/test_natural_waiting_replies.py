@@ -1,0 +1,254 @@
+"""Card #276: a customer who waits for a person is answered like a person would.
+
+The scenario is a real conversation on the platform's own number (a student asking for one more
+free contact, then asking for priority and a human, then writing "??"), told here with invented
+words. The assistant sent the pricing page to a request for an exception, repeated its first
+hand-off line word for word and closed with "anything else about the product?" while the request
+was already with the team.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from tests.support import factories as f
+from tests.support.fakes import FakeHarness
+from tests.unit.test_console_keeps_replies import Rig
+from tests.unit.test_resolves import ANA, customer, got, say, told
+from tn_assist.cli import main
+from tn_assist.config import load_config
+from tn_assist.i18n import t
+from tn_assist.state import ContactState, load_state
+from tn_assist.waiting_words import (
+    HAND_OFF_KEYS,
+    NUDGE_KEYS,
+    WAITING_KEYS,
+    asks_for_exception,
+    hand_off,
+    is_nudge,
+    pick,
+    strip_closing_offer,
+)
+
+PAGE = "https://www.turbonotify.com/pricing"
+CALL = {"reason": "asks an exception", "summary": "wants one more contact", "urgency": "normal"}
+ASK = "Could you allow one more contact free of charge? It is for a class project."
+
+
+def _waiting(tmp_path: Path, **config: object) -> Rig:
+    rig = Rig(tmp_path, ai_notice=False, own_platform=PAGE, **config)
+    customer(
+        rig,
+        ASK,
+        FakeHarness(say("I will call someone.", escalate=CALL, about_plans=False, language="en")),
+    )
+    assert load_state(rig.ws, ANA).state is ContactState.HANDOFF
+    return rig
+
+
+def _calls(rig: Rig) -> int:
+    return sum("precisa de uma pessoa" in text for text in told(rig))
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Could you please prioritize my request? My instructor needs it urgently.",
+        "I would like to speak with a human. I cannot afford a plan, can you make an exception?",
+        "É só desta vez, pode abrir uma exceção? Sou estudante.",
+    ],
+)
+def test_a_request_for_an_exception_while_waiting_never_gets_the_pricing_page(
+    tmp_path: Path, words: str
+) -> None:
+    rig = _waiting(tmp_path)
+    calls = _calls(rig)
+    customer(rig, words, FakeHarness(say("That depends on the plan.", about_plans=True)))
+    sent = got(rig)[-1]
+    assert PAGE not in sent and "depends on the plan" not in sent
+    assert sent == t("waiting_default", "pt") or sent == t("waiting_default", "en")
+    assert load_state(rig.ws, ANA).state is ContactState.HANDOFF
+    assert _calls(rig) == calls  # no second call to a person
+
+
+def test_a_real_price_question_while_waiting_still_gets_the_pricing_page(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "How much is the Business plan?", FakeHarness(say("Nine.", about_plans=True)))
+    assert PAGE in got(rig)[-1]
+    assert load_state(rig.ws, ANA).state is ContactState.HANDOFF
+
+
+def test_asking_about_prices_again_while_waiting_does_not_call_anyone_twice(
+    tmp_path: Path,
+) -> None:
+    rig = _waiting(tmp_path)
+    calls = _calls(rig)
+    for _ in range(3):
+        customer(rig, "And the price of the plans?", FakeHarness(say("Nine.", about_plans=True)))
+    assert _calls(rig) == calls
+    assert len(set(got(rig))) == len(got(rig))  # no sentence twice
+
+
+def test_every_nudge_is_acknowledged_and_never_the_same_words_twice(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    for nudge in ("??", "any news?", "still waiting"):
+        customer(rig, nudge, FakeHarness(say("Is there anything else?")))
+    sent = got(rig)[-3:]
+    assert sent == [t(key, "en") for key in NUDGE_KEYS]
+    customer(rig, "hello?", FakeHarness(say("Anything else?")))
+    assert got(rig)[-1] == sent[-1]  # every wording was used lately: silence, not a repeat
+
+
+def test_a_closing_offer_is_cut_while_a_person_is_awaited(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    reply = "The team already has your request. Is there anything else you'd like to ask?"
+    customer(
+        rig,
+        "Thank you, my instructor will test on Friday",
+        FakeHarness(say(reply, about_plans=False)),
+    )
+    assert got(rig)[-1] == "The team already has your request."
+
+
+def test_a_reply_that_was_only_an_offer_becomes_a_waiting_line(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(
+        rig,
+        "I sent the number you asked",
+        FakeHarness(say("Is there anything else I can help with?")),
+    )
+    assert got(rig)[-1] in {t(key, lang) for key in WAITING_KEYS for lang in ("pt", "en")}
+
+
+def test_a_closing_offer_is_left_alone_when_nobody_is_awaited(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    reply = "We open at nine. Is there anything else you'd like to know?"
+    customer(rig, "what time do you open?", FakeHarness(say(reply)))
+    assert got(rig)[-1] == reply
+
+
+@pytest.mark.parametrize("lang", ["pt", "en"])
+def test_the_hand_off_after_a_hand_off_reads_as_passed_on(lang: str) -> None:
+    first = hand_off("", lang, quiet=False)  # type: ignore[arg-type]
+    assert first == t("handoff_default", lang)  # type: ignore[arg-type]
+    again = hand_off(first, lang, quiet=False)  # type: ignore[arg-type]
+    assert again == t("handoff_followup", lang)  # type: ignore[arg-type]
+    third = hand_off(f"{first} {again}", lang, quiet=False)  # type: ignore[arg-type]
+    assert third not in (first, again)
+
+
+def test_a_goodbye_hand_off_asks_for_nothing() -> None:
+    assert hand_off("", "en", quiet=True) == t("handoff_quiet", "en")
+
+
+def test_the_answer_time_is_said_in_the_first_lines_only_when_set(tmp_path: Path) -> None:
+    base = ["--base", str(tmp_path), "--org", f.ORG, "--number", f.NUM]
+    rig = Rig(tmp_path, ai_notice=False)
+    assert main([*base, "answer-time", "48"]) == 0
+    assert load_config(rig.ws)["answer_time_hours"] == 48
+    assert "usually answer within 48 hours" in hand_off("", "en", quiet=False, hours=48)
+    assert "Em geral, respondem em até 48 horas." in pick("", "pt", WAITING_KEYS, 48)  # type: ignore[operator]
+    assert "answer within" not in hand_off("", "en", quiet=False)
+    assert main([*base, "answer-time", "off"]) == 0
+    assert "answer_time_hours" not in load_config(rig.ws)
+
+
+@pytest.mark.parametrize("value", ["0", "1", "73", "100", "-5", "abc", "1.5"])
+def test_an_answer_time_outside_two_to_seventy_two_hours_is_refused(
+    tmp_path: Path, value: str
+) -> None:
+    Rig(tmp_path, ai_notice=False)
+    base = ["--base", str(tmp_path), "--org", f.ORG, "--number", f.NUM]
+    assert main([*base, "answer-time", value]) != 0
+
+
+def test_the_answer_time_shows_in_the_customer_hand_off(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    base = ["--base", str(tmp_path), "--org", f.ORG, "--number", f.NUM]
+    assert main([*base, "answer-time", "24"]) == 0
+    customer(rig, "I want a person", FakeHarness(say(None)))
+    assert "24" in got(rig)[-1]
+
+
+@pytest.mark.parametrize(
+    ("texts", "nudge"),
+    [
+        (["?"], True),
+        (["??"], True),
+        (["???!"], True),
+        (["any news?"], True),
+        (["Still waiting"], True),
+        (["alguma novidade?"], True),
+        (["ainda aguardando"], True),
+        (["e então?"], True),
+        (["alô"], True),
+        (["?", "??"], True),
+        (["How much is the plan?"], False),
+        (["can you send the invoice, still waiting for it"], False),
+        (["still waiting for my refund of the last order please"], False),
+        ([""], False),
+        ([], False),
+        (["?", "I need the invoice"], False),
+    ],
+)
+def test_what_is_a_nudge(texts: list[str], nudge: bool) -> None:
+    assert is_nudge(texts) is nudge
+
+
+@pytest.mark.parametrize(
+    ("reply", "kept"),
+    [
+        ("The team has it. Is there anything else you'd like to ask?", "The team has it."),
+        (
+            "A equipe já tem o pedido. Posso ajudar em mais alguma coisa?",
+            "A equipe já tem o pedido.",
+        ),
+        ("Anything else?", ""),
+        ("Há algo mais que você queira perguntar enquanto aguarda?", ""),
+        (
+            "The team has it. What is your order number?",
+            "The team has it. What is your order number?",
+        ),
+        ("Is there anything else? We close at six.", "Is there anything else? We close at six."),
+        ("We close at six.", "We close at six."),
+    ],
+)
+def test_only_a_last_question_that_offers_more_help_is_cut(reply: str, kept: str) -> None:
+    assert strip_closing_offer(reply) == kept
+
+
+@pytest.mark.parametrize(
+    ("texts", "asks"),
+    [
+        (["can you make an exception?"], True),
+        (["I need a human"], True),
+        (["só desta vez, sou estudante"], True),
+        (["free of charge please"], True),
+        (["How much is the Business plan?"], False),
+        (["quanto custa o plano?"], False),
+    ],
+)
+def test_what_asks_the_team_for_something(texts: list[str], asks: bool) -> None:
+    assert asks_for_exception(texts) is asks
+
+
+def test_no_line_of_the_waiting_state_carries_a_dash_or_an_invitation_to_repeat() -> None:
+    for key in HAND_OFF_KEYS:
+        for lang in ("pt", "en"):
+            line = t(key, lang)  # type: ignore[arg-type]
+            assert " - " not in line and "—" not in line and "–" not in line, key
+            assert "?" not in line, key
+
+
+def test_the_contract_and_the_reference_say_the_same() -> None:
+    from tn_assist import pack
+
+    root = Path(__file__).resolve().parents[2] / "skills" / "virtual-attendant"
+    reference = (root / "references" / "contact-turn.md").read_text(encoding="utf-8")
+    for text in (pack.WAITING_RULE, pack.CONTACT_CONTRACT):
+        assert "ask for nothing" in text or "anything else?" in text
+    assert "ask for nothing: say what happens next" in pack.CONTACT_CONTRACT
+    assert "ask for nothing: say what happens next" in reference
+    assert "anything else?" in reference

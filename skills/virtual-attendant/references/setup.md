@@ -73,6 +73,8 @@ During setup, and every time the administrator asks for the status, call `get_us
 
 Ask whether the first answer of each chat should carry one line saying it comes from an AI. It is off by default and the assistant never says it is a person; some places require the notice for automated answers, so the business decides. If yes, run `tn_assist ai-notice on`.
 
+Ask whether the business has a usual time to answer a customer who was handed to a person. If so, run `tn_assist answer-time <hours>` (2 to 72; `off` removes it): the lines the helper writes when it calls a person add "they usually answer within N hours". Leave it off when the time varies.
+
 ## 9. First run
 
 Ask the person to write "oi" to the number from a phone that is **not** a registered administrator (a friend, a second SIM): an administrator is never treated as a customer, so their "oi" would be read as a command. Then run one cycle ([tick.md](tick.md)). In assisted mode a draft arrives in the chat of the number with itself and to the administrators. Show it and explain `/enviar`. Say that in assisted mode the customer receives nothing until someone approves, a customer who needs a person included.

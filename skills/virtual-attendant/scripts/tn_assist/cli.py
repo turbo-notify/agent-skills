@@ -92,6 +92,7 @@ from tn_assist.update import UpdateRefused, update_command, update_install
 from tn_assist.version import check as version_check
 from tn_assist.version import fetch_latest
 from tn_assist.waiting import queue_entries
+from tn_assist.waiting_words import MAX_HOURS, MIN_HOURS, answer_time_hours
 from tn_assist.workflow import apply_decision_text, run_console_item
 
 _LEASE_SECONDS = 900
@@ -487,6 +488,7 @@ def cmd_status(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         "lang": config.get("lang"),
         "ai_notice": config.get("ai_notice") is True,
         "own_platform": own_platform(config),
+        "answer_time_hours": answer_time_hours(config) or None,
         "pending": pending_count(ws),
         "waiting_for_a_person": len(queue_entries(ws)),
         "last_tick_at": cursor.get("last_tick_at") if isinstance(cursor, dict) else None,
@@ -613,6 +615,22 @@ def cmd_set(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         config["ai_notice"] = args.value == "on"
         save_config(ws, config)
         return {"ai_notice": config["ai_notice"]}
+    if args.setting == "answer-time":
+        if args.value == "off":
+            config.pop("answer_time_hours", None)
+        else:
+            try:
+                hours = int(args.value)
+            except ValueError:
+                hours = 0
+            if not MIN_HOURS <= hours <= MAX_HOURS:
+                raise CliError(
+                    "invalid_answer_time",
+                    f"use a whole number of hours, {MIN_HOURS} to {MAX_HOURS}",
+                )
+            config["answer_time_hours"] = hours
+        save_config(ws, config)
+        return {"answer_time_hours": answer_time_hours(config) or None}
     if args.setting == "own-platform":
         if args.value == "off":
             config.pop("own_platform", None)
@@ -913,6 +931,8 @@ def _parser() -> argparse.ArgumentParser:
     for setting, values in choices.items():
         p = add(setting, now=False)
         p.add_argument("value", choices=values)
+    p = add("answer-time", now=False)
+    p.add_argument("value", help="the usual answer time in hours (2 to 72), or off")
     p = add("own-platform", now=False)
     p.add_argument("value", help="the pricing page (https address), or off")
     p = add("undelivered")
@@ -1013,7 +1033,7 @@ def main(
                 ws = Workspace.open(Path(base), org, number, create=False)
             except (FileNotFoundError, InvalidWorkspaceId) as error:
                 raise CliError("no_workspace", "run init first") from error
-            if args.command in ("mode", "lang", "ai-notice", "own-platform"):
+            if args.command in ("mode", "lang", "ai-notice", "own-platform", "answer-time"):
                 args.setting = args.command
                 payload = cmd_set(ws, args)
             else:
