@@ -94,7 +94,7 @@ def test_a_model_with_nothing_to_say_never_leaves_silence_twice_in_the_same_word
     tmp_path: Path,
 ) -> None:
     rig = waiting(tmp_path)
-    customer(rig, "e então?", FakeHarness(say(None)))
+    customer(rig, "alguma novidade?", FakeHarness(say(None)))
     first = got(rig)[-1]
     assert first == t("waiting_sorry", "pt")
     customer(rig, "alô???", FakeHarness(say(None)))
@@ -171,7 +171,7 @@ def test_unreadable_answers_while_waiting_end_in_words_not_in_a_crash(
     rig.cycle(FakeHarness(garbage))
     rig.cycle(FakeHarness(garbage))
     assert load_state(rig.ws, ANA).state is ContactState.HANDOFF
-    assert got(rig)[-1] == t("waiting_sorry", "pt")
+    assert got(rig)[-1] == t("waiting_default", "pt")
 
 
 def test_a_model_outage_while_waiting_is_retried(tmp_path: Path) -> None:

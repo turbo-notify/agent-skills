@@ -182,7 +182,8 @@ def test_the_answer_time_shows_in_the_customer_hand_off(tmp_path: Path) -> None:
         (["Still waiting"], True),
         (["alguma novidade?"], True),
         (["ainda aguardando"], True),
-        (["e então?"], True),
+        (["e então?"], False),  # asks the assistant to go on
+        (["and then?"], False),
         (["alô"], True),
         (["?", "??"], True),
         (["How much is the plan?"], False),
@@ -321,7 +322,7 @@ def test_a_real_question_with_an_ordinary_word_is_not_a_nudge(text: str) -> None
 
 
 @pytest.mark.parametrize(
-    "text", ["any news?", "Still waiting", "alguma novidade?", "Algum retorno?", "e então?"]
+    "text", ["any news?", "Still waiting", "alguma novidade?", "Algum retorno?"]
 )
 def test_the_usual_nudges_stay_nudges(text: str) -> None:
     assert is_nudge([text])
@@ -373,3 +374,81 @@ def test_the_answer_time_reaches_the_price_safeguard_hand_off(tmp_path: Path) ->
     assert main([*base, "answer-time", "24"]) == 0
     customer(rig, "how much for the business plan?", FakeHarness(say("Nine.", about_plans=False)))
     assert "24 hours" in got(rig)[-1] or "24 horas" in got(rig)[-1]
+
+
+# --- round 1, second reviewer ---------------------------------------------------------------
+
+
+def test_the_price_safeguard_hand_off_is_not_the_same_words_twice(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False, own_platform=PAGE)
+    ask = "Could you allow one more contact free of charge?"
+    customer(rig, ask, FakeHarness(say("I will call.", escalate=CALL, about_plans=False)))
+    first = got(rig)[-1]
+    assert first == t("handoff_default", "pt") or first == t("handoff_default", "en")
+    from tests.unit.test_resolves import person_writes_from_the_phone
+
+    person_writes_from_the_phone(rig, "What is your account e-mail?")
+    customer(rig, "ana@example.com, only one more contact", FakeHarness(say("ok")))
+    rig.administrator_says(f"/retomar {f.ANA}", FakeHarness(say("Voltei.")))
+    customer(
+        rig,
+        "so can you give it free of charge?",
+        FakeHarness(say("Free.", escalate=CALL, about_plans=False)),
+    )
+    sent = got(rig)
+    assert sent.count(first) == 1
+
+
+def test_nothing_else_is_needed_is_never_said_right_after_a_question(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    customer(
+        rig,
+        "The candle arrived broken, I want my money back",
+        FakeHarness(
+            say(
+                "A person will look at the refund. When did you receive the order?",
+                escalate=CALL,
+                language="en",
+            )
+        ),
+    )
+    customer(rig, "any news?", FakeHarness(say(None)))
+    sent = got(rig)[-1]
+    assert sent == t("waiting_sorry_again", "en")
+    assert "Nothing else is needed" not in sent and "nothing else is needed" not in sent
+
+
+def test_the_portuguese_lines_never_say_order(tmp_path: Path) -> None:
+    for key in HAND_OFF_KEYS:
+        assert "pedido" not in t(key, "pt"), key
+
+
+def test_the_answer_time_is_said_once_not_in_every_line(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False, own_platform=PAGE)
+    base = ["--base", str(tmp_path), "--org", f.ORG, "--number", f.NUM]
+    assert main([*base, "answer-time", "48"]) == 0
+    customer(
+        rig,
+        ASK,
+        FakeHarness(say("I will call.", escalate=CALL, about_plans=False, language="en")),
+    )
+    customer(rig, "Could you prioritize it?", FakeHarness(say("x", about_plans=True)))
+    customer(rig, "??", FakeHarness(say(None)))
+    said = " ".join(got(rig))
+    assert said.count("usually answer within 48 hours") == 1
+    assert said.count("Understood.") == 1
+
+
+def test_and_then_asks_the_assistant_to_go_on_while_waiting(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(
+        rig,
+        "how do I connect my number?",
+        FakeHarness(say("Step one: open Numbers.", about_plans=False)),
+    )
+    customer(
+        rig,
+        "and then?",
+        FakeHarness(say("Next, scan the code with your phone.", about_plans=False)),
+    )
+    assert got(rig)[-1] == "Next, scan the code with your phone."

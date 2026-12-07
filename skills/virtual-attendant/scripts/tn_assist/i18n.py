@@ -89,12 +89,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "Message text is kept for a limited time, counted in hours, which changes with the plan. After that it is erased and the record of the message stays. An account administrator chooses the time in Privacy, on the dashboard.\nThe time for each plan is in the plan comparison: {url}",
     },
     "handoff_default": {
-        "pt": "Entendido. Passei isso para a equipe e uma pessoa responde por aqui. Se tiver algo a acrescentar, escreva aqui que vai junto.",
-        "en": "Understood. I've passed this to the team, and a person will answer you here. If there is something to add, write it here and it goes along.",
+        "pt": "Entendido. Passei isso para a equipe e uma pessoa responde por aqui. Se houver algo a acrescentar, envie aqui e a equipe vê.",
+        "en": "Understood. I've passed this to the team, and a person will answer you here. If there is anything to add, send it here and the team will see it.",
     },
     "handoff_followup": {
         "pt": "Certo, repassei isso para a equipe. Eles respondem por aqui.",
-        "en": "Thank you, I've passed that on to the team. They will answer you here.",
+        "en": "Okay, I've passed that on to the team. They will answer you here.",
     },
     "handoff_quiet": {
         "pt": "Certo. Avisei uma pessoa da equipe, que responde por aqui.",
@@ -109,27 +109,27 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "For prices, go by what is at {url}. If you want to know how something works, tell me your case and I'll explain.",
     },
     "waiting_default": {
-        "pt": "Entendido. A equipe já está com o seu pedido e responde por aqui. Não precisa enviar mais nada.",
-        "en": "Understood. The team already has your request and will answer you here. You don't need to send anything else.",
+        "pt": "A equipe já está com o seu caso e responde por aqui. Não precisa enviar mais nada.",
+        "en": "The team already has your request and will answer you here. You don't need to send anything else.",
     },
     "waiting_still": {
-        "pt": "O seu pedido continua com a equipe e ainda não foi respondido. Não precisa fazer mais nada: a resposta vem por aqui.",
+        "pt": "O seu caso continua com a equipe e ainda não teve resposta. Não precisa fazer mais nada: a resposta vem por aqui.",
         "en": "Your request is still with the team and has not been answered yet. Nothing else is needed from you: the answer will come here.",
     },
     "waiting_open": {
-        "pt": "O seu pedido está com a equipe. Se tiver algo novo, escreva aqui que vai junto.",
-        "en": "Your request is with the team. If you have something new, write it here and it goes along.",
+        "pt": "O seu caso está com a equipe. Se tiver algo novo, envie aqui e a equipe vê.",
+        "en": "Your request is with the team. If you have something new, send it here and the team will see it.",
     },
     "waiting_sorry": {
-        "pt": "Desculpe a demora. O seu pedido está com a equipe e ainda não foi respondido. Eu não consigo acelerar nem decidir isso, mas não precisa fazer mais nada. A resposta vem por aqui.",
+        "pt": "Desculpe a demora. O seu caso está com a equipe e ainda não teve resposta. Eu não consigo acelerar nem decidir isso, mas não precisa fazer mais nada. A resposta vem por aqui.",
         "en": "Sorry for the wait. Your request is with the team and has not been answered yet. I can't speed it up or decide it myself, but nothing else is needed from you. The answer will come here.",
     },
     "waiting_sorry_again": {
-        "pt": "Sei que você está esperando, e peço desculpas. O seu pedido continua com a equipe. A resposta vem por aqui assim que houver uma.",
+        "pt": "Sei que você está esperando, e peço desculpas. O seu caso continua com a equipe. A resposta vem por aqui assim que houver uma.",
         "en": "I know you are waiting, and I'm sorry. Your request is still with the team. The answer will come here as soon as there is one.",
     },
     "waiting_sorry_third": {
-        "pt": "Agradeço a paciência. Do meu lado nada mudou: o seu pedido continua com a equipe e a resposta vem por aqui.",
+        "pt": "Agradeço a paciência. Do meu lado nada mudou: o seu caso continua com a equipe e a resposta vem por aqui.",
         "en": "Thank you for your patience. Nothing has changed on my side: your request is still with the team, and the answer will come here.",
     },
     "answer_time_line": {

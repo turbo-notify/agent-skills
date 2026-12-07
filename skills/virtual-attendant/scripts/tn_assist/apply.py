@@ -751,15 +751,18 @@ def _waiting_words(
     takes its place."""
     said = _said_lately(ws, key)
     hours = wait_words.answer_time_hours(load_config(ws))
+    open_q = wait_words.asked_something(_last_said(ws, key))
     if wait_words.is_nudge(_asked(ws, key, item)):
-        return wait_words.pick(said, lang, wait_words.NUDGE_KEYS, hours) or ""
+        return wait_words.pick(said, lang, wait_words.NUDGE_KEYS, hours, open_question=open_q) or ""
     reply = decision.reply
     if reply is not None and wait_words.is_fixed_line(reply):
         reply = None
     if reply is not None:
         reply = wait_words.strip_closing_offer(reply).strip() or None
     if reply is None:
-        return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or ""
+        return (
+            wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours, open_question=open_q) or ""
+        )
     return reply
 
 
@@ -1106,6 +1109,7 @@ class _Context:
                     customer_lang(self.ws, self.key),
                     wait_words.WAITING_KEYS,
                     wait_words.answer_time_hours(load_config(self.ws)),
+                    open_question=wait_words.asked_something(_last_said(self.ws, self.key)),
                 )
             )
             if self.mode == "auto" and line and line not in _last_said(self.ws, self.key):
@@ -1121,6 +1125,7 @@ class _Context:
                     customer_lang(self.ws, self.key),
                     quiet=False,
                     hours=wait_words.answer_time_hours(load_config(self.ws)),
+                    open_question=wait_words.asked_something(_last_said(self.ws, self.key)),
                 )
             )
         reason = t("reason_reply_blocked", lang, why=why)
@@ -1153,14 +1158,25 @@ def _without_a_price(
     if waiting:
         return _without_a_price_while_waiting(ws, item, key, decision, page, lang)
     # after a goodbye, the line that calls a person asks for nothing
-    called = "handoff_quiet" if said_goodbye(wrote) else "handoff_default"
     hours = wait_words.answer_time_hours(load_config(ws))
+    quiet = said_goodbye(wrote)
+
+    def called() -> str:
+        """The line that calls a person: the follow-up wording when one was said lately."""
+        return wait_words.hand_off(
+            _said_lately(ws, key),
+            lang,
+            quiet=quiet,
+            hours=hours,
+            open_question=wait_words.asked_something(_last_said(ws, key)),
+        )
+
     # how long text is kept is not a price: it gets its own fixed words and page. The figures stay
     # on the page, because they change
     if decision.about_retention and not escalating and decision.state != "do_not_contact":
         line = t("retention_line", lang, url=page)
         if line in _said_lately(ws, key):  # asked again: the page did not answer
-            return wait_words.compose(called, lang, hours), True
+            return called(), True
         return line, False
     worded = decision.about_plans is True or talks_about_price(decision.reply or "")
     # the customer spoke of money and the answer seems not to: it cannot be checked, and it may be
@@ -1173,12 +1189,12 @@ def _without_a_price(
     if decision.state == "do_not_contact":
         return t("dnc_default", lang), False
     if escalating or unsure:
-        return wait_words.compose(called, lang, hours), not escalating
+        return called(), not escalating
     said = _said_lately(ws, key)
     line = t("pricing_page", lang, url=page)
     again = t("pricing_again", lang, url=page)
     if again in said:
-        return wait_words.compose(called, lang, hours), True
+        return called(), True
     if line in said:  # the same sentence twice reads as a machine that did not listen
         return again, False
     return line, False
@@ -1202,7 +1218,14 @@ def _without_a_price_while_waiting(
     exception = wait_words.asks_for_exception(asked)
 
     def holding() -> tuple[str | None, bool]:
-        return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or "", False
+        line = wait_words.pick(
+            said,
+            lang,
+            wait_words.WAITING_KEYS,
+            hours,
+            open_question=wait_words.asked_something(_last_said(ws, key)),
+        )
+        return line or "", False
 
     if decision.about_retention and not asks_plans and not exception:
         line = t("retention_line", lang, url=page)
@@ -1383,6 +1406,7 @@ def apply_contact_decision(
             customer_lang(ws, key),
             quiet=quiet,
             hours=wait_words.answer_time_hours(load_config(ws)),
+            open_question=wait_words.asked_something(_last_said(ws, key)),
         )
         ctx.say(decision.reply or hand_line)
         if not ctx.blocked:

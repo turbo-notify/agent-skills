@@ -75,8 +75,8 @@ NUDGE_MAX_WORDS = 5
 # Whole messages made only of fillers that still nudge, marks taken off.
 _NUDGE_PHRASES = frozenset(
     {
-        "e entao", "entao", "and then", "hello", "hey", "hi", "oi", "ola", "alo", "anyone there",
-        "what about my request", "e o meu pedido", "e meu pedido", "and my request",
+        "hello", "hey", "hi", "oi", "ola", "alo", "anyone there", "what about my request",
+        "e o meu pedido", "e meu pedido", "and my request",
     }
 )  # fmt: skip
 
@@ -157,11 +157,24 @@ def strip_closing_offer(reply: str) -> str:
     return reply
 
 
-def compose(key: str, lang: Lang, hours: int = 0) -> str:
-    """The line for ``key`` in ``lang``, with the answer time after it when it carries one."""
+#: Lines that say nothing else is needed: wrong right after the assistant asked the customer
+#: something, because the team still needs the answer.
+_CLOSED = frozenset({"waiting_default", "waiting_still", "waiting_sorry"})
+
+
+def asked_something(said_last: str) -> bool:
+    """The assistant's last message ends with a question."""
+    return said_last.rstrip().endswith("?")
+
+
+def compose(key: str, lang: Lang, hours: int = 0, said: str = "") -> str:
+    """The line for ``key`` in ``lang``, with the answer time after it when it carries one and
+    that sentence was not said lately."""
     line = t(key, lang)
     if hours and key in _WITH_TIME:
-        line = f"{line} {t('answer_time_line', lang, hours=str(hours))}"
+        stated = t("answer_time_line", lang, hours=str(hours))
+        if stated not in said:
+            line = f"{line} {stated}"
     return line
 
 
@@ -171,16 +184,25 @@ def said_any(said: str, keys: Sequence[str]) -> bool:
     return any(t(key, lang) in said for key in keys for lang in languages)
 
 
-def pick(said: str, lang: Lang, keys: Sequence[str], hours: int = 0) -> str | None:
+def pick(
+    said: str, lang: Lang, keys: Sequence[str], hours: int = 0, *, open_question: bool = False
+) -> str | None:
     """The first line of ``keys`` that is not among the last words said, or ``None`` when every
-    wording was used lately (the caller then says nothing rather than repeat itself)."""
+    wording was used lately (the caller then says nothing rather than repeat itself).
+
+    With ``open_question`` (the assistant just asked the customer something) the lines that say
+    nothing else is needed are skipped."""
     for key in keys:
+        if open_question and key in _CLOSED:
+            continue
         if t(key, lang) not in said:
-            return compose(key, lang, hours)
+            return compose(key, lang, hours, said)
     return None
 
 
-def hand_off(said: str, lang: Lang, *, quiet: bool, hours: int = 0) -> str:
+def hand_off(
+    said: str, lang: Lang, *, quiet: bool, hours: int = 0, open_question: bool = False
+) -> str:
     """The line that calls a person when the model gave no words of its own.
 
     After a goodbye it asks for nothing. After a hand-off or waiting line was said lately it
@@ -190,8 +212,10 @@ def hand_off(said: str, lang: Lang, *, quiet: bool, hours: int = 0) -> str:
     if said_any(said, HAND_OFF_KEYS):
         if t("handoff_followup", lang) not in said:
             return t("handoff_followup", lang)
-        return pick(said, lang, WAITING_KEYS, hours) or t("waiting_open", lang)
-    return compose("handoff_default", lang, hours)
+        return pick(said, lang, WAITING_KEYS, hours, open_question=open_question) or t(
+            "waiting_open", lang
+        )
+    return compose("handoff_default", lang, hours, said)
 
 
 def is_fixed_line(text: str) -> bool:

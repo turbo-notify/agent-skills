@@ -44,7 +44,7 @@ def test_a_refused_silence_while_waiting_asks_nothing_and_dismisses_nobody(
 
 def test_a_model_with_no_words_while_waiting_asks_for_nothing(tmp_path: Path) -> None:
     rig = waiting(tmp_path)
-    customer(rig, "e então", FakeHarness(say(None)))
+    customer(rig, "alguma novidade", FakeHarness(say(None)))
     assert got(rig)[-1] == t("waiting_sorry", "pt")  # a nudge: the wait is acknowledged
     customer(rig, "pode me dizer como funciona o envio", FakeHarness(say(None)))
     assert got(rig)[-1] == TOLD
