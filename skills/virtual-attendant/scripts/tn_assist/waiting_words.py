@@ -170,6 +170,15 @@ def _offer_pattern(business: str) -> re.Pattern[str]:
 _BOUNDARY = re.compile(r"[.!?](?=\s)|\n")
 
 
+def _is_decoration(char: str) -> bool:
+    """White space, a symbol (emoji), a format or control character or a combining mark."""
+    return (
+        char.isspace()
+        or unicodedata.category(char)[0] in {"S", "C"}
+        or (unicodedata.category(char) == "Mn")
+    )
+
+
 def strip_closing_offer(reply: str, business: str = "") -> str:
     """``reply`` without a last sentence that only asks whether there is anything else.
 
@@ -177,6 +186,10 @@ def strip_closing_offer(reply: str, business: str = "") -> str:
     offer of more help. Nothing else in the reply is touched; an empty result means the whole
     reply was the offer."""
     text = reply.rstrip()
+    end = len(text)
+    while end and _is_decoration(text[end - 1]):
+        end -= 1  # an emoji or a symbol after the question does not hide the offer
+    text = text[:end]
     if not text.endswith("?"):
         return reply
     cut = max((m.start() for m in _BOUNDARY.finditer(text, 0, len(text) - 1)), default=-1)

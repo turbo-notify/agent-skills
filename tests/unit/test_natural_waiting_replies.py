@@ -120,7 +120,7 @@ def test_a_reply_that_was_only_an_offer_becomes_a_waiting_line(tmp_path: Path) -
     customer(
         rig,
         "I sent the number you asked",
-        FakeHarness(say("Is there anything else I can help with?")),
+        FakeHarness(say("Is there anything else I can help with?", about_plans=False)),
     )
     assert got(rig)[-1] in {t(key, lang) for key in WAITING_KEYS for lang in ("pt", "en")}
 
@@ -420,6 +420,8 @@ def test_nothing_else_is_needed_is_never_said_right_after_a_question(tmp_path: P
     sent = got(rig)[-1]
     assert sent == t("waiting_sorry", "en")
     assert "Nothing else is needed" not in sent and "nothing else is needed" not in sent
+    customer(rig, "ok", FakeHarness(say(None)))
+    assert got(rig)[-1] == t("waiting_still", "en")  # the team still waits for the date
 
 
 def test_the_portuguese_lines_never_say_order(tmp_path: Path) -> None:
@@ -492,6 +494,7 @@ def test_a_closing_offer_in_either_language_is_still_cut(reply: str, kept: str) 
 
 def test_a_photo_with_a_question_mark_beside_it_is_not_a_nudge(tmp_path: Path) -> None:
     rig = _waiting(tmp_path)
+    rig.at += timedelta(minutes=30)  # long enough for a nudge, so only the photo decides
     image = f.inbound_text(sender=f.ANA, content_type="image", preview="", created_at=rig._stamp())
     rig.api.add(image)
     question = f.inbound_text(sender=f.ANA, preview="??", created_at=rig._stamp())
@@ -563,6 +566,7 @@ def test_the_usual_offers_are_still_cut(reply: str) -> None:
 
 def test_a_caption_on_a_photo_is_never_a_nudge(tmp_path: Path) -> None:
     rig = _waiting(tmp_path)
+    rig.at += timedelta(minutes=30)  # long enough for a nudge, so only the photo decides
     image = f.inbound_text(
         sender=f.ANA, content_type="image", preview="??", created_at=rig._stamp()
     )
@@ -587,6 +591,57 @@ def test_the_open_question_stays_open_through_a_nudge(tmp_path: Path) -> None:
     rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "??", FakeHarness(say(None)))
     assert got(rig)[-2:] == [t("waiting_sorry", "en"), t("waiting_sorry_again", "en")]
+    customer(rig, "ok", FakeHarness(say(None)))
+    assert got(rig)[-1] == t(
+        "waiting_still", "en"
+    )  # never "nothing else is needed" over a question
+
+
+def test_a_question_the_hand_off_asked_is_not_closed_by_nothing_else_is_needed(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    customer(
+        rig,
+        "The candle arrived broken, I want my money back",
+        FakeHarness(
+            say("A person will look. When did you receive the order?", escalate=CALL, language="en")
+        ),
+    )
+    customer(rig, "ok", FakeHarness(say(None)))
+    assert got(rig)[-1] == t("waiting_still", "en")
+    assert got(rig)[-1] != t("waiting_default", "en")
+
+
+def test_the_business_name_reaches_the_cut_while_waiting(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(
+        rig,
+        "I sent the number you asked",
+        FakeHarness(
+            say("The team already has it. Anything else about Loja Aurora?", about_plans=False)
+        ),
+    )
+    assert got(rig)[-1] == "The team already has it."
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "A equipe já tem o seu caso. Posso ajudar em mais alguma coisa? 😊",
+        "The team has it. Is there anything else I can help you with? 🙂",
+        "The team has it. Anything else about Turbo Notify? 👍🏽",
+    ],
+)
+def test_an_emoji_after_the_offer_does_not_hide_it(reply: str) -> None:
+    cut = strip_closing_offer(reply, "Turbo Notify")
+    assert cut.endswith(".")
+    assert "?" not in cut
+
+
+@pytest.mark.parametrize("reply", ["Thanks! 😊", "😀", "Did the box arrive broken? 😕"])
+def test_an_emoji_alone_is_left_whole(reply: str) -> None:
+    assert strip_closing_offer(reply, "Turbo Notify") == reply
 
 
 # --- round 2, second reviewer ---------------------------------------------------------------
