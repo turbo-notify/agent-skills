@@ -9,6 +9,7 @@ was already with the team.
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from pathlib import Path
 
@@ -809,3 +810,76 @@ def test_a_copied_hand_off_line_with_more_words_on_a_new_escalation_keeps_the_ne
     )
     assert got(rig)[-1] == "The charge will be checked."
     assert got(rig).count(first) == 1
+
+
+# --- round 3, second reviewer -----------------------------------------------------------------
+
+
+def _sentences(text: str) -> list[str]:
+    parts = re.split(r"[.:;]\s+|[.:;]$", text.strip())
+    words = [" ".join(part.lower().split()) for part in parts if part.strip()]
+    return [part for part in words if len(part.split()) >= 3]  # an opener ("Okay") is no sentence
+
+
+@pytest.mark.parametrize("lang", ["pt", "en"])
+def test_no_sentence_of_a_line_is_inside_another_line(lang: str) -> None:
+    """A customer who receives two of these lines in a row never reads the same sentence twice."""
+    lines = {key: " ".join(t(key, lang).lower().split()) for key in HAND_OFF_KEYS}  # type: ignore[arg-type]
+    for key in lines:
+        for sentence in _sentences(t(key, lang)):  # type: ignore[arg-type]
+            for other, text in lines.items():
+                if other != key:
+                    assert sentence not in text, (key, other, sentence)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Sou estudante. Quanto custa o plano mais barato?",
+        "Quanto custa o plano para a equipe toda?",
+        "I'm a student. How much is the cheapest plan?",
+        "How much would the plan cost for the team?",
+        "Is there a plan with human support? How much?",
+        "Quantos contatos o plano gratuito tem?",
+        "Tem desconto no plano anual?",
+        "Is there a discount for paying yearly?",
+        "Quanto custa o atendente virtual?",
+    ],
+)
+def test_a_price_question_with_an_ordinary_word_is_not_a_request_to_the_team(words: str) -> None:
+    assert not asks_for_exception([words])
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "I want to speak with a human",
+        "I need a human please",
+        "Quero falar com uma pessoa",
+        "Preciso de um atendente",
+        "I can't afford it, can you waive the fee?",
+    ],
+)
+def test_asking_for_a_person_or_a_waiver_is_a_request_to_the_team(words: str) -> None:
+    assert asks_for_exception([words])
+
+
+def test_a_plans_question_while_waiting_still_gets_the_pricing_page(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "Quantos contatos o plano gratuito tem?", FakeHarness(say("x", about_plans=True)))
+    assert PAGE in got(rig)[-1]
+
+
+def test_the_answer_time_reaches_the_first_line_the_helper_writes(tmp_path: Path) -> None:
+    base = ["--base", str(tmp_path), "--org", f.ORG, "--number", f.NUM]
+    rig = Rig(tmp_path, ai_notice=False)
+    assert main([*base, "answer-time", "48"]) == 0
+    customer(
+        rig,
+        "The candle arrived broken, I want my money back",
+        FakeHarness(say("A person will look. When did it arrive?", escalate=CALL, language="en")),
+    )
+    customer(rig, "yesterday", FakeHarness(say("Anything else I can help with?")))
+    assert "usually answer within 48 hours" in got(rig)[-1]
+    customer(rig, "ok", FakeHarness(say(None)))
+    assert "usually answer within 48 hours" not in got(rig)[-1]  # said once

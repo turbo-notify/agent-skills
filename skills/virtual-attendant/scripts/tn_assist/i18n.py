@@ -113,24 +113,24 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "You don't need to send anything else: the team already has your request and will answer you here.",
     },
     "waiting_still": {
-        "pt": "O seu caso continua com a equipe e ainda não teve resposta. A resposta vem por aqui.",
-        "en": "Your request is still with the team and has not been answered yet. The answer will come here.",
+        "pt": "A equipe ainda não respondeu, o seu caso continua com ela. Você recebe a resposta aqui.",
+        "en": "No answer from the team yet, your request is still with them. You will get it here.",
     },
     "waiting_open": {
-        "pt": "O seu caso está com a equipe. Se tiver algo novo, envie aqui e a equipe vê.",
-        "en": "Your request is with the team. If you have something new, send it here and the team will see it.",
+        "pt": "A equipe tem o seu caso. Se tiver algo novo, escreva nesta conversa e ela vê.",
+        "en": "The team has it. If you have something new, write it in this chat and they will see it.",
     },
     "waiting_sorry": {
         "pt": "Desculpe a demora. O seu caso está com a equipe e ainda não teve resposta. Eu não consigo acelerar nem decidir isso. A resposta vem por aqui.",
         "en": "Sorry for the wait. Your request is with the team and has not been answered yet. I can't speed it up or decide it myself. The answer will come here.",
     },
     "waiting_sorry_again": {
-        "pt": "Sei que você está esperando, e peço desculpas. O seu caso continua com a equipe. A resposta vem por aqui assim que houver uma.",
-        "en": "I know you are waiting, and I'm sorry. Your request is still with the team. The answer will come here as soon as there is one.",
+        "pt": "Sei que você está esperando, e peço desculpas. A equipe ainda não deu retorno; assim que responder, chega aqui.",
+        "en": "I know you are waiting, and I'm sorry. Still nothing from the team; as soon as they answer, it will be here.",
     },
     "waiting_sorry_third": {
-        "pt": "Agradeço a paciência. Do meu lado nada mudou: o seu caso continua com a equipe e a resposta vem por aqui.",
-        "en": "Thank you for your patience. Nothing has changed on my side: your request is still with the team, and the answer will come here.",
+        "pt": "Agradeço a paciência. Por aqui nada mudou; a equipe segue com o seu caso e responde nesta conversa.",
+        "en": "Thank you for your patience. Nothing has changed on my side; the team still has your request and replies in this chat.",
     },
     "answer_time_line": {
         "pt": "Em geral, respondem em até {hours} horas.",

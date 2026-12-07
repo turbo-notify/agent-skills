@@ -33,7 +33,7 @@ NUDGE_KEYS = ("waiting_sorry", "waiting_sorry_again", "waiting_sorry_third")
 #: Every line that tells a customer a person was called or is awaited.
 HAND_OFF_KEYS = ("handoff_default", "handoff_followup", "handoff_quiet", *WAITING_KEYS, *NUDGE_KEYS)
 #: The lines that carry the answer time when the business set one.
-_WITH_TIME = frozenset({"handoff_default", "waiting_default", "waiting_sorry"})
+_WITH_TIME = frozenset({"handoff_default", *WAITING_KEYS, *NUDGE_KEYS})
 
 MIN_HOURS = 2
 MAX_HOURS = 72
@@ -117,11 +117,13 @@ def is_nudge(texts: Sequence[str]) -> bool:
 # exception, a waiver, priority, a person. A message with one is a request for the team, not a
 # question about the pricing page. Matched on plain (accent-free, lower case) text.
 _EXCEPTION_STEMS = re.compile(
-    r"(?<![a-z])(?:exception|excecao|free of charge|for free\b|de graca|gratuit|waive|prioriz|"
-    r"priorit|urgent|human|humano|instructor|professor|student|estudante|aluno|afford|"
-    r"nao posso pagar|can'?t pay|cannot pay|discount|desconto|one-time|uma vez so|support agent|"
-    r"atendente humano|falar com (?:um |uma |o |a )?atendente|the team\b|a equipe\b|liberar|"
-    r"so mais um|so desta vez|so dessa vez|"
+    r"(?<![a-z])(?:exception|excecao|free of charge|for free\b|de graca|waive|prioriz|priorit|"
+    r"can'?t afford|cannot afford|nao posso pagar|nao tenho como pagar|can'?t pay|cannot pay|"
+    r"uma vez so|so uma vez|atendente humano|"
+    r"falar com (?:um |uma |o |a )?(?:atendente|humano|pessoa)|"
+    r"(?:quero|preciso)\W+(?:de\W+)?(?:um\W+|uma\W+)?(?:humano|pessoa|atendente)|"
+    r"(?:speak|talk)\W+(?:with|to)\W+(?:a\W+)?(?:human|person|someone)|need\W+a\W+human|"
+    r"liberar|so mais um|so desta vez|so dessa vez|"
     r"just this once|just this one|only this one)"
 )
 
