@@ -6,12 +6,12 @@ Nothing here sends: it chooses text. The rules it keeps:
 
 - a fixed line is never sent twice while it is still among the assistant's last words, so a
   customer who writes again gets the next wording, not the same sentence;
-- a customer who only nudges ("?", "any news") is answered by the code with a line that
-  acknowledges the wait, whatever the model wrote, because the model cannot know the state of the
-  team;
+- a customer who only nudges ("?", "any news"), ten minutes or more after the assistant's last
+  words and in Portuguese or English, is answered by the code with a line that acknowledges the
+  wait, whatever the model wrote, because the model cannot know the state of the team;
 - while a person is awaited, a closing offer of more help is cut from the model's reply;
-- the business's usual answer time (``answer-time``), when set, is said in the hand-off and first
-  waiting lines.
+- the business's usual answer time (``answer-time``), when set, is said once, on the first line
+  the helper writes (hand-off, waiting or nudge).
 
 Standard library only.
 """
@@ -116,6 +116,10 @@ def is_nudge(texts: Sequence[str]) -> bool:
 # Stems of what a customer says when asking the team for something outside the price list: an
 # exception, a waiver, priority, a person. A message with one is a request for the team, not a
 # question about the pricing page. Matched on plain (accent-free, lower case) text.
+_ASK = (
+    r"(?:pode|podem|poderia|poderiam|consegue|conseguem|da pra|tem como|teria como)\W+"
+    r"(?:me\W+|nos\W+)?"
+)
 _EXCEPTION_STEMS = re.compile(
     r"(?<![a-z])(?:exception|excecao|free of charge|for free\b|de graca|waive|prioriz|priorit|"
     r"can'?t afford|cannot afford|nao posso pagar|nao tenho como pagar|can'?t pay|cannot pay|"
@@ -123,7 +127,11 @@ _EXCEPTION_STEMS = re.compile(
     r"falar com (?:um |uma |o |a )?(?:atendente|humano|pessoa)|"
     r"(?:quero|preciso)\W+(?:de\W+)?(?:um\W+|uma\W+)?(?:humano|pessoa|atendente)|"
     r"(?:speak|talk)\W+(?:with|to)\W+(?:a\W+)?(?:human|person|someone)|need\W+a\W+human|"
-    r"liberar|so mais um|so desta vez|so dessa vez|"
+    + _ASK
+    + r"liberar|"
+    + _ASK
+    + r"(?:\w+\W+){0,2}so mais um|so mais um\W+\w+\W+(?:gratis|de graca)|"
+    r"so desta vez|so dessa vez|"
     r"just this once|just this one|only this one)"
 )
 

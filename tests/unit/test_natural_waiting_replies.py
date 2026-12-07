@@ -793,7 +793,7 @@ def test_the_contract_does_not_call_a_question_mark_right_after_its_words_a_nudg
 
     root = Path(__file__).resolve().parents[2] / "skills" / "virtual-attendant"
     reference = (root / "references" / "contact-turn.md").read_text(encoding="utf-8")
-    sentence = 'A "?" right after your own message asks about what you just said'
+    sentence = 'A "?" after you asked them something is about your question'
     assert sentence in pack.WAITING_RULE
     assert sentence in reference
 
@@ -1019,3 +1019,28 @@ def test_an_offer_before_a_copied_line_is_cut_too(tmp_path: Path) -> None:
         ),
     )
     assert got(rig)[-1] == "Thanks for telling me."
+
+
+def test_price_questions_with_unlock_or_one_more_are_not_requests_to_the_team() -> None:
+    for words in (
+        "Quanto custa só mais um número?",
+        "E se eu quiser só mais um número, qual o valor?",
+        "Como faço para liberar mais contatos no meu plano?",
+    ):
+        assert not asks_for_exception([words]), words
+    for words in (
+        "Dá pra liberar só mais um contato pra mim? É pro TCC",
+        "preciso de só mais um contato grátis",
+        "vocês podem liberar só desta vez?",
+    ):
+        assert asks_for_exception([words]), words
+
+
+def test_a_plans_question_about_one_more_number_still_gets_the_page(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(
+        rig,
+        "Enquanto isso: quanto custa só mais um número?",
+        FakeHarness(say("x", about_plans=True)),
+    )
+    assert PAGE in got(rig)[-1]

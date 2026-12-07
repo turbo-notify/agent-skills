@@ -215,8 +215,9 @@ WAITING_RULE = (
     "is already handed over. If the customer answers a question the team asked, thank them and "
     "say it went to the team. If they ask about the matter handed over (an exception, priority, "
     "a person), say the team decides it. "
-    'A "?" right after your own message asks about what you just said: answer that. If they '
-    'ask for news some time later ("any news", "still waiting"), say you know they are waiting, that '
+    'A "?" after you asked them something is about your question: answer that. A "?" or '
+    '"any news" after you only said the team has their request asks for news: say you know they '
+    "are waiting, that "
     "it has not been answered yet and that the answer will come here; never invent progress."
 )
 

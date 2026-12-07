@@ -6,7 +6,7 @@ A customer who waits for a person is answered like a person would answer.
 
 - While a person is awaited, a request for an exception, priority or a human is no longer answered with the pricing page on the Turbo Notify number, and it never calls a person a second time. A real question about prices still gets the pricing page.
 - No fixed line of the waiting state goes out twice: each has more than one wording, and one already said lately is skipped. A hand-off line sent again reads as "I passed that on".
-- A customer who only nudges ("?", "any news") is told the wait is known, that nothing has been answered yet and that the answer will come here.
+- A customer who only asks for news ("?", "any news") ten minutes or more after the last answer, in Portuguese or English, is told the wait is known, that nothing has been answered yet and that the answer will come here.
 - The hand-off and waiting lines say what happens next and no longer invite more details when the request is complete. A closing "anything else?" is cut from a reply while a person is awaited, and the contract says so to the model.
 - New `tn_assist answer-time <hours|off>` (2 to 72, off by default): the lines the helper writes itself (a hand-off the model gave no words for, the waiting lines) add the business's usual answer time, once. A hand-off the model words itself does not carry it.
 
