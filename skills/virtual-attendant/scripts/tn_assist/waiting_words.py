@@ -21,6 +21,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from typing import Any
 
 from tn_assist.i18n import STRINGS, Lang, t
@@ -113,7 +114,8 @@ _EXCEPTION_STEMS = re.compile(
     r"(?<![a-z])(?:exception|excecao|free of charge|for free\b|de graca|gratuit|waive|prioriz|"
     r"priorit|urgent|human|humano|instructor|professor|student|estudante|aluno|afford|"
     r"nao posso pagar|can'?t pay|cannot pay|discount|desconto|one-time|uma vez so|support agent|"
-    r"atendente|the team\b|a equipe\b)"
+    r"atendente|the team\b|a equipe\b|liberar|so mais um|so desta vez|so dessa vez|"
+    r"just this once|just this one|only this one)"
 )
 
 
@@ -123,33 +125,52 @@ def asks_for_exception(texts: Sequence[str]) -> bool:
     return _EXCEPTION_STEMS.search(_plain(" ".join(texts))) is not None
 
 
-# The last sentence of a reply that only offers more help. It must START with the offer (up to two
-# lead words, as in "And is there anything else?"), so a question that asks for a detail the team
-# needs ("While you wait, what is your order number?") stays.
+# The last sentence of a reply that only offers more help. It must START with the offer (up to
+# three lead words, as in "And is there anything else?"), so a question that asks for a detail the
+# team needs ("While you wait, what is your order number?") stays. A tail says the offer is
+# general: it ends the sentence, or goes on with an offer of help, or is about the product or the
+# business ("anything else about Turbo Notify?"), never about the case ("anything else about the
+# box?").
 _TAIL_EN = (
-    r"(?:\W*$|\W+(?:i|we|that|which|to|for|today)\b|\W+you\W*(?:d|would|need|want|like|wish)\b)"
+    r"(?:\W*$|\W+(?:i|we|that|which|to|for|today)\b|\W+you\W*(?:d|would|need|want|like|wish)\b"
+    r"|\W+(?:about|regarding)\W+(?:the\W+|our\W+)?(?:product|service|us@BIZ@)\W*$)"
 )
-_TAIL_PT = r"(?:\W*$|\W+(?:que\ (?:eu|posso|possa)|em|para|pra|hoje|por)\b)"
-_OFFER = re.compile(
-    rf"""^\W*(?:\w+\W+){{0,2}}?(?:
+_TAIL_PT = (
+    r"(?:\W*$|\W+(?:que\ (?:eu|posso|possa)|que\ (?:voce|vc)\ (?:queira|quer|gostaria)"
+    r"|em|para|pra|hoje|por)\b"
+    r"|\W+sobre\W+(?:o\W+|a\W+|nosso\W+|nossa\W+)?(?:produto|servico|nos@BIZ@)\W*$)"
+)
+_OFFER_SHAPE = r"""^\W*(?:\w+\W+){0,3}?(?:
         (?:is\ there|are\ there|do\ you\ need|would\ you\ like|anything)\b
-          .*\b(?:else|further){_TAIL_EN}
-      | anything\ more{_TAIL_EN}
+          .*\b(?:else|further)@EN@
+      | anything\ more@EN@
+      | (?:any\ )?(?:other|more|further)\ questions?\b(?!\s*:)
       | (?:can|may)\ i\ (?:help|assist)(?:\ you)?
           (?:\W*$|\W+(?:with|in)\W+(?:anything|something)\W+(?:else|more)\b)
-      | mais\ (?:alguma|algum)\ (?:coisa|duvida|pergunta){_TAIL_PT}
+      | mais\ (?:alguma|algum)\ (?:duvida|pergunta)\b(?!\s*:)
+      | (?:alguma\ )?outra\ (?:duvida|pergunta)\b(?!\s*:)
+      | mais\ (?:alguma|algum)\ coisa@PT@
       | algo\ mais\ (?:que|em\ que)\b
       | posso\ (?:te\ |lhe\ )?ajudar(?:\W*$|\W+(?:em|com)\W+(?:mais|algo|outra|outro)\b)
       | precisa\ de\ mais\ (?:alguma|algum|nada|ajuda)\b
-      | outra\ duvida\W*$
-    )""",
-    re.VERBOSE | re.DOTALL,
-)
+    )"""
+
+
+@lru_cache(maxsize=8)
+def _offer_pattern(business: str) -> re.Pattern[str]:
+    """The pattern of a closing offer; ``business`` (the name the business gives itself) makes
+    "anything else about <business>?" an offer too."""
+    words = re.findall(r"[a-z0-9]+", _plain(business))
+    named = "|" + r"\W+".join(re.escape(word) for word in words) if words else ""
+    shape = _OFFER_SHAPE.replace("@EN@", _TAIL_EN).replace("@PT@", _TAIL_PT)
+    return re.compile(shape.replace("@BIZ@", named), re.VERBOSE | re.DOTALL)
+
+
 # A sentence ends at a mark followed by white space, or at a line break: never inside "$12.50".
 _BOUNDARY = re.compile(r"[.!?](?=\s)|\n")
 
 
-def strip_closing_offer(reply: str) -> str:
+def strip_closing_offer(reply: str, business: str = "") -> str:
     """``reply`` without a last sentence that only asks whether there is anything else.
 
     Only a question that ends the reply is ever cut, and only when that last sentence opens as an
@@ -160,14 +181,14 @@ def strip_closing_offer(reply: str) -> str:
         return reply
     cut = max((m.start() for m in _BOUNDARY.finditer(text, 0, len(text) - 1)), default=-1)
     last = text[cut + 1 :].strip()
-    if _OFFER.match(_plain(last)):
+    if _offer_pattern(business).match(_plain(last)):
         return text[: cut + 1].rstrip()
     return reply
 
 
-#: Lines that say nothing else is needed: wrong right after the assistant asked the customer
+#: The line that says nothing else is needed: wrong right after the assistant asked the customer
 #: something, because the team still needs the answer.
-_CLOSED = frozenset({"waiting_default", "waiting_still", "waiting_sorry"})
+_CLOSED = frozenset({"waiting_default"})
 
 
 def asked_something(said_last: str) -> bool:

@@ -9,6 +9,7 @@ was already with the team.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -94,9 +95,11 @@ def test_asking_about_prices_again_while_waiting_does_not_call_anyone_twice(
 def test_every_nudge_is_acknowledged_and_never_the_same_words_twice(tmp_path: Path) -> None:
     rig = _waiting(tmp_path)
     for nudge in ("??", "any news?", "still waiting"):
+        rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
         customer(rig, nudge, FakeHarness(say("Is there anything else?")))
     sent = got(rig)[-3:]
     assert sent == [t(key, "en") for key in NUDGE_KEYS]
+    rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "hello?", FakeHarness(say("Anything else?")))
     assert got(rig)[-1] == sent[-1]  # every wording was used lately: silence, not a repeat
 
@@ -412,9 +415,10 @@ def test_nothing_else_is_needed_is_never_said_right_after_a_question(tmp_path: P
             )
         ),
     )
+    rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "any news?", FakeHarness(say(None)))
     sent = got(rig)[-1]
-    assert sent == t("waiting_sorry_again", "en")
+    assert sent == t("waiting_sorry", "en")
     assert "Nothing else is needed" not in sent and "nothing else is needed" not in sent
 
 
@@ -433,6 +437,7 @@ def test_the_answer_time_is_said_once_not_in_every_line(tmp_path: Path) -> None:
         FakeHarness(say("I will call.", escalate=CALL, about_plans=False, language="en")),
     )
     customer(rig, "Could you prioritize it?", FakeHarness(say("x", about_plans=True)))
+    rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "??", FakeHarness(say(None)))
     said = " ".join(got(rig))
     assert said.count("usually answer within 48 hours") == 1
@@ -577,6 +582,91 @@ def test_the_open_question_stays_open_through_a_nudge(tmp_path: Path) -> None:
             say("A person will look. When did you receive the order?", escalate=CALL, language="en")
         ),
     )
+    rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "any news?", FakeHarness(say(None)))
+    rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "??", FakeHarness(say(None)))
-    assert got(rig)[-2:] == [t("waiting_sorry_again", "en"), t("waiting_sorry_third", "en")]
+    assert got(rig)[-2:] == [t("waiting_sorry", "en"), t("waiting_sorry_again", "en")]
+
+
+# --- round 2, second reviewer ---------------------------------------------------------------
+
+
+def test_waiting_right_after_the_hand_off_is_not_a_complaint_about_a_wait(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    customer(
+        rig,
+        "The candle arrived broken, I want my money back",
+        FakeHarness(say("A person will look at the refund.", escalate=CALL, language="en")),
+    )
+    customer(rig, "Still waiting", FakeHarness(say("Understood, thank you.")))
+    assert got(rig)[-1] == "Understood, thank you."  # one minute later is not a long wait
+    rig.at += timedelta(minutes=30)
+    customer(rig, "Still waiting", FakeHarness(say(None)))
+    assert got(rig)[-1] == t("waiting_sorry", "en")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Anything else about the product?",
+        "Anything else about Turbo Notify?",
+        "Any other questions?",
+        "Do you have any other questions?",
+        "Mais alguma dúvida sobre o Turbo Notify?",
+        "Tem mais alguma dúvida sobre o produto?",
+        "Quer saber mais alguma coisa sobre o Turbo Notify?",
+        "Há mais alguma coisa que você queira saber?",
+        "Tem alguma outra dúvida sobre o Turbo Notify?",
+        "Gostaria de saber mais alguma coisa?",
+    ],
+)
+def test_the_usual_closing_offers_of_the_incident_are_cut(reply: str) -> None:
+    assert strip_closing_offer(reply, "Turbo Notify") == ""
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Is there anything else about the box?",
+        "Tem mais alguma coisa sobre a entrega?",
+        "Anything else about the damage?",
+        "Outra dúvida: o produto chegou com nota fiscal?",
+    ],
+)
+def test_a_question_about_the_case_is_not_a_closing_offer(reply: str) -> None:
+    assert strip_closing_offer(reply, "Turbo Notify") == reply
+
+
+def test_the_business_name_is_what_makes_it_an_offer_about_the_business() -> None:
+    reply = "Anything else about Candles Co?"
+    assert strip_closing_offer(reply, "Candles Co") == ""
+    assert strip_closing_offer(reply, "") == reply
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Dá pra liberar só mais um contato pra mim? É pro TCC",
+        "can you do it just this once?",
+        "só desta vez, por favor",
+    ],
+)
+def test_more_words_of_an_exception_request(words: str) -> None:
+    assert asks_for_exception([words])
+
+
+def test_the_contract_does_not_contradict_itself_about_plans() -> None:
+    from tn_assist import pack
+
+    assert 'set "about_plans" to false' not in pack.WAITING_RULE
+    assert "a request to the team about that matter" in pack.ABOUT_PLANS_FORMAT
+    root = Path(__file__).resolve().parents[2] / "skills" / "virtual-attendant"
+    reference = (root / "references" / "contact-turn.md").read_text(encoding="utf-8")
+    assert "a request to the team about that matter" in reference
+
+
+def test_nothing_else_is_needed_is_said_once_in_a_conversation(tmp_path: Path) -> None:
+    said = " ".join(t(key, "en") for key in HAND_OFF_KEYS if key != "waiting_default")
+    assert "nothing else is needed" not in said.lower()
+    assert "don't need to send anything else" not in said.lower()

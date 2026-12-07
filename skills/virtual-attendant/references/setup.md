@@ -73,7 +73,7 @@ During setup, and every time the administrator asks for the status, call `get_us
 
 Ask whether the first answer of each chat should carry one line saying it comes from an AI. It is off by default and the assistant never says it is a person; some places require the notice for automated answers, so the business decides. If yes, run `tn_assist ai-notice on`.
 
-Ask whether the business has a usual time to answer a customer who was handed to a person. If so, run `tn_assist answer-time <hours>` (2 to 72; `off` removes it): the lines the helper writes when it calls a person add "they usually answer within N hours". Leave it off when the time varies.
+Ask whether the business has a usual time to answer a customer who was handed to a person. If so, run `tn_assist answer-time <hours>` (2 to 72; `off` removes it): the lines the helper writes itself (a hand-off the model gave no words for, and the answers to a customer who waits) add "they usually answer within N hours", once. A hand-off the model words itself does not carry it. Leave it off when the time varies.
 
 ## 9. First run
 

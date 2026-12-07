@@ -109,20 +109,20 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "For prices, go by what is at {url}. If you want to know how something works, tell me your case and I'll explain.",
     },
     "waiting_default": {
-        "pt": "A equipe já está com o seu caso e responde por aqui. Não precisa enviar mais nada.",
-        "en": "The team already has your request and will answer you here. You don't need to send anything else.",
+        "pt": "Não precisa enviar mais nada: a equipe já está com o seu caso e responde por aqui.",
+        "en": "You don't need to send anything else: the team already has your request and will answer you here.",
     },
     "waiting_still": {
-        "pt": "O seu caso continua com a equipe e ainda não teve resposta. Não precisa fazer mais nada: a resposta vem por aqui.",
-        "en": "Your request is still with the team and has not been answered yet. Nothing else is needed from you: the answer will come here.",
+        "pt": "O seu caso continua com a equipe e ainda não teve resposta. A resposta vem por aqui.",
+        "en": "Your request is still with the team and has not been answered yet. The answer will come here.",
     },
     "waiting_open": {
         "pt": "O seu caso está com a equipe. Se tiver algo novo, envie aqui e a equipe vê.",
         "en": "Your request is with the team. If you have something new, send it here and the team will see it.",
     },
     "waiting_sorry": {
-        "pt": "Desculpe a demora. O seu caso está com a equipe e ainda não teve resposta. Eu não consigo acelerar nem decidir isso, mas não precisa fazer mais nada. A resposta vem por aqui.",
-        "en": "Sorry for the wait. Your request is with the team and has not been answered yet. I can't speed it up or decide it myself, but nothing else is needed from you. The answer will come here.",
+        "pt": "Desculpe a demora. O seu caso está com a equipe e ainda não teve resposta. Eu não consigo acelerar nem decidir isso. A resposta vem por aqui.",
+        "en": "Sorry for the wait. Your request is with the team and has not been answered yet. I can't speed it up or decide it myself. The answer will come here.",
     },
     "waiting_sorry_again": {
         "pt": "Sei que você está esperando, e peço desculpas. O seu caso continua com a equipe. A resposta vem por aqui assim que houver uma.",

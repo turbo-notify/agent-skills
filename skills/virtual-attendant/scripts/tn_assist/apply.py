@@ -750,8 +750,21 @@ def _asked_lately(ws: Workspace, key: ContactKey) -> bool:
     return False
 
 
+#: How long after the assistant's last words a "?" counts as a customer who waits for news: sooner
+#: than that it is a reply to what was just said, and the model answers it.
+NUDGE_AFTER = timedelta(minutes=10)
+
+
+def _since_last_said(ws: Workspace, key: ContactKey, now: datetime) -> timedelta:
+    """How long ago the assistant last wrote to this customer (a long time when it never did)."""
+    for line in reversed(read_lines(ws, key)):
+        if line.role == "assistant" and line.kind == "message" and line.at:
+            return now - parse_iso(line.at)
+    return timedelta(days=1)
+
+
 def _waiting_words(
-    ws: Workspace, key: ContactKey, item: WorkItem, decision: Decision, lang: Lang
+    ws: Workspace, key: ContactKey, item: WorkItem, decision: Decision, lang: Lang, now: datetime
 ) -> str:
     """What the customer who waits for a person is told (spec 2026-12-07 natural waiting replies).
 
@@ -762,11 +775,14 @@ def _waiting_words(
     said = _said_lately(ws, key)
     hours = wait_words.answer_time_hours(load_config(ws))
     open_q = _asked_lately(ws, key)
-    if wait_words.is_nudge(_turn_texts(ws, key, item)):
+    if _since_last_said(ws, key, now) >= NUDGE_AFTER and wait_words.is_nudge(
+        _turn_texts(ws, key, item)
+    ):
         return wait_words.pick(said, lang, wait_words.NUDGE_KEYS, hours, open_question=open_q) or ""
     reply = decision.reply
     if reply is not None:
-        reply = wait_words.strip_closing_offer(reply).strip() or None
+        business = str(load_config(ws).get("business_name") or "")
+        reply = wait_words.strip_closing_offer(reply, business).strip() or None
     if reply is not None and wait_words.is_fixed_line(reply):
         reply = None
     if reply is None:
@@ -787,7 +803,7 @@ def _keep_serving(
 ) -> list[Action]:
     """A turn while a person is awaited: answer, add no second call, say who wrote."""
     lang = customer_lang(ws, key)
-    reply = _waiting_words(ws, key, item, decision, lang)
+    reply = _waiting_words(ws, key, item, decision, lang, now)
     if reply == _last_said(ws, key):
         reply = ""  # the same sentence twice is a machine talking
     if reply:

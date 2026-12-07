@@ -6,6 +6,7 @@ wait and "see you", and got "to get ahead, tell me what you need".
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -44,6 +45,7 @@ def test_a_refused_silence_while_waiting_asks_nothing_and_dismisses_nobody(
 
 def test_a_model_with_no_words_while_waiting_asks_for_nothing(tmp_path: Path) -> None:
     rig = waiting(tmp_path)
+    rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "alguma novidade", FakeHarness(say(None)))
     assert got(rig)[-1] == t("waiting_sorry", "pt")  # a nudge: the wait is acknowledged
     customer(rig, "pode me dizer como funciona o envio", FakeHarness(say(None)))

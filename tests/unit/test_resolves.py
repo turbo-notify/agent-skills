@@ -94,9 +94,11 @@ def test_a_model_with_nothing_to_say_never_leaves_silence_twice_in_the_same_word
     tmp_path: Path,
 ) -> None:
     rig = waiting(tmp_path)
+    rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "alguma novidade?", FakeHarness(say(None)))
     first = got(rig)[-1]
     assert first == t("waiting_sorry", "pt")
+    rig.at += timedelta(minutes=30)  # a nudge is a wait of some time
     customer(rig, "alô???", FakeHarness(say(None)))
     assert got(rig).count(first) == 1
 
