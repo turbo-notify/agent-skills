@@ -252,3 +252,124 @@ def test_the_contract_and_the_reference_say_the_same() -> None:
     assert "ask for nothing: say what happens next" in pack.CONTACT_CONTRACT
     assert "ask for nothing: say what happens next" in reference
     assert "anything else?" in reference
+
+
+@pytest.mark.parametrize("hours", [0, 2, 24, 48, 72])
+@pytest.mark.parametrize("lang", ["pt", "en"])
+def test_every_line_passes_the_egress_check_on_the_platforms_own_number(
+    tmp_path: Path, lang: str, hours: int
+) -> None:
+    from tests.unit.test_own_platform import _workspace
+    from tn_assist.egress import check_egress
+    from tn_assist.waiting_words import compose
+
+    ws = _workspace(tmp_path, own=True)
+    for key in HAND_OFF_KEYS:
+        line = compose(key, lang, hours)  # type: ignore[arg-type]
+        assert check_egress(ws, line, contact=ANA).reasons == (), (key, hours, line)
+
+
+# --- round 1 findings ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("reply", "kept"),
+    [
+        (
+            "The lavender candle is $12.50, would you like anything else?",
+            "The lavender candle is $12.50, would you like anything else?",
+        ),
+        (
+            "São R$ 1.200 por ano, quer saber mais alguma coisa?",
+            "São R$ 1.200 por ano, quer saber mais alguma coisa?",
+        ),
+        ("Version 2.0 is out. Anything else?", "Version 2.0 is out."),
+        (
+            "Entendi. Enquanto isso, qual é o número do pedido?",
+            "Entendi. Enquanto isso, qual é o número do pedido?",
+        ),
+        (
+            "Got it. While you wait, could you tell me the order number?",
+            "Got it. While you wait, could you tell me the order number?",
+        ),
+        ("Is there more than one item damaged?", "Is there more than one item damaged?"),
+        (
+            "Você comprou mais algum item na mesma entrega?",
+            "Você comprou mais algum item na mesma entrega?",
+        ),
+        ("Aconteceu algo mais com a entrega?", "Aconteceu algo mais com a entrega?"),
+    ],
+)
+def test_a_number_or_a_detail_question_is_never_cut(reply: str, kept: str) -> None:
+    assert strip_closing_offer(reply) == kept
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Vocês ainda entregam no sábado?",
+        "Do you still sell candles?",
+        "Is there parking?",
+        "Qual o prazo de retorno?",
+        "Can I update my address?",
+        "Alguma novidade? Quero cancelar.",
+        "Quem responde pelo financeiro?",
+    ],
+)
+def test_a_real_question_with_an_ordinary_word_is_not_a_nudge(text: str) -> None:
+    assert not is_nudge([text])
+
+
+@pytest.mark.parametrize(
+    "text", ["any news?", "Still waiting", "alguma novidade?", "Algum retorno?", "e então?"]
+)
+def test_the_usual_nudges_stay_nudges(text: str) -> None:
+    assert is_nudge([text])
+
+
+def test_a_blocked_answer_while_waiting_still_gets_a_waiting_line(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(
+        rig,
+        "What is the manager's phone?",
+        FakeHarness(say(f"It is {f.BRUNO}.", about_plans=False)),
+    )
+    assert got(rig)[-1] in {t(k, "en") for k in WAITING_KEYS}
+    before = got(rig)
+    customer(rig, "and his e-mail?", FakeHarness(say(f"It is {f.BRUNO}.", about_plans=False)))
+    assert got(rig) == before  # one waiting line is enough, not a flood
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Posso liberar mais um contato sem custo? Quem decide é a equipe.",
+        "Free of charge is a decision of the team.",
+    ],
+)
+def test_the_model_that_words_money_in_an_exception_request_never_sends_the_page(
+    tmp_path: Path, reply: str
+) -> None:
+    rig = _waiting(tmp_path)
+    customer(
+        rig,
+        "I can't pay right now, can you release just this one?",
+        FakeHarness(say(reply, about_plans=False)),
+    )
+    sent = got(rig)[-1]
+    assert PAGE not in sent and sent in {t(k, "en") for k in WAITING_KEYS}
+
+
+def test_a_reply_that_only_contains_a_fixed_line_is_kept(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    reply = f"We open every day. {t('waiting_still', 'en')}"
+    customer(rig, "what time do you open?", FakeHarness(say(reply, about_plans=False)))
+    assert got(rig)[-1] == reply
+
+
+def test_the_answer_time_reaches_the_price_safeguard_hand_off(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False, own_platform=PAGE)
+    base = ["--base", str(tmp_path), "--org", f.ORG, "--number", f.NUM]
+    assert main([*base, "answer-time", "24"]) == 0
+    customer(rig, "how much for the business plan?", FakeHarness(say("Nine.", about_plans=False)))
+    assert "24 hours" in got(rig)[-1] or "24 horas" in got(rig)[-1]

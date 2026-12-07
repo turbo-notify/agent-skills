@@ -754,7 +754,7 @@ def _waiting_words(
     if wait_words.is_nudge(_asked(ws, key, item)):
         return wait_words.pick(said, lang, wait_words.NUDGE_KEYS, hours) or ""
     reply = decision.reply
-    if reply is not None and wait_words.said_any(reply, wait_words.HAND_OFF_KEYS):
+    if reply is not None and wait_words.is_fixed_line(reply):
         reply = None
     if reply is not None:
         reply = wait_words.strip_closing_offer(reply).strip() or None
@@ -1100,7 +1100,7 @@ class _Context:
             said = _said_lately(self.ws, self.key)
             line = (
                 None
-                if wait_words.said_any(said, wait_words.HAND_OFF_KEYS)
+                if wait_words.said_any(said, (*wait_words.WAITING_KEYS, *wait_words.NUDGE_KEYS))
                 else wait_words.pick(
                     said,
                     customer_lang(self.ws, self.key),
@@ -1154,12 +1154,13 @@ def _without_a_price(
         return _without_a_price_while_waiting(ws, item, key, decision, page, lang)
     # after a goodbye, the line that calls a person asks for nothing
     called = "handoff_quiet" if said_goodbye(wrote) else "handoff_default"
+    hours = wait_words.answer_time_hours(load_config(ws))
     # how long text is kept is not a price: it gets its own fixed words and page. The figures stay
     # on the page, because they change
     if decision.about_retention and not escalating and decision.state != "do_not_contact":
         line = t("retention_line", lang, url=page)
         if line in _said_lately(ws, key):  # asked again: the page did not answer
-            return t(called, lang), True
+            return wait_words.compose(called, lang, hours), True
         return line, False
     worded = decision.about_plans is True or talks_about_price(decision.reply or "")
     # the customer spoke of money and the answer seems not to: it cannot be checked, and it may be
@@ -1172,12 +1173,12 @@ def _without_a_price(
     if decision.state == "do_not_contact":
         return t("dnc_default", lang), False
     if escalating or unsure:
-        return t(called, lang), not escalating
+        return wait_words.compose(called, lang, hours), not escalating
     said = _said_lately(ws, key)
     line = t("pricing_page", lang, url=page)
     again = t("pricing_again", lang, url=page)
     if again in said:
-        return t(called, lang), True
+        return wait_words.compose(called, lang, hours), True
     if line in said:  # the same sentence twice reads as a machine that did not listen
         return again, False
     return line, False
@@ -1186,32 +1187,41 @@ def _without_a_price(
 def _without_a_price_while_waiting(
     ws: Workspace, item: WorkItem, key: ContactKey, decision: Decision, page: str, lang: Lang
 ) -> tuple[str | None, bool]:
-    """The price safeguard for a customer who already waits for a person: no second call."""
+    """The price safeguard for a customer who already waits for a person: no second call.
+
+    The pricing page answers only a customer the model itself marked as asking about plans, and
+    never one who asks the team for an exception, priority or a person. Any other turn that
+    touches money (the reply words it, or the customer spoke of it and the model did not say) gets
+    the waiting words: the team decides, and a page cannot."""
     asked = _asked(ws, key, item)
     hours = wait_words.answer_time_hours(load_config(ws))
     said = _said_lately(ws, key)
     if decision.state == "do_not_contact":
         return t("dnc_default", lang), False
-    worded = decision.about_plans is True or talks_about_price(decision.reply or "")
-    unsure = not worded and (decision.about_plans is None or talks_about_price("\n".join(asked)))
+    asks_plans = decision.about_plans is True
     exception = wait_words.asks_for_exception(asked)
-    if decision.about_retention and not exception and not worded:
+
+    def holding() -> tuple[str | None, bool]:
+        return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or "", False
+
+    if decision.about_retention and not asks_plans and not exception:
         line = t("retention_line", lang, url=page)
-        if line not in said:
-            return line, False
-        return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or "", False
-    if not (worded or decision.about_retention or unsure):
+        return (line, False) if line not in said else holding()
+    talks = talks_about_price(decision.reply or "")
+    unsure = (
+        not asks_plans
+        and not talks
+        and (decision.about_plans is None or talks_about_price("\n".join(asked)))
+    )
+    if not (asks_plans or talks or decision.about_retention or unsure):
         return None, False
-    if exception or not worded:
-        # the team decides this one: the waiting words, not a page that cannot answer it
-        return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or "", False
+    if not asks_plans or exception:
+        return holding()
     line = t("pricing_page", lang, url=page)
-    if line in said:
-        again = t("pricing_again", lang, url=page)
-        if again in said:
-            return wait_words.pick(said, lang, wait_words.WAITING_KEYS, hours) or "", False
-        return again, False
-    return line, False
+    again = t("pricing_again", lang, url=page)
+    if again in said:
+        return holding()
+    return (again, False) if line in said else (line, False)
 
 
 def _said_lately(ws: Workspace, key: ContactKey) -> str:

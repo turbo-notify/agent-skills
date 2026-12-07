@@ -23,7 +23,7 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from tn_assist.i18n import Lang, t
+from tn_assist.i18n import STRINGS, Lang, t
 
 #: Waiting lines in the order they are used; the first one not said lately wins.
 WAITING_KEYS = ("waiting_default", "waiting_still", "waiting_open")
@@ -55,23 +55,36 @@ _MARKS_ONLY = re.compile(r"^[\s?!.¿¡…]+$")
 _NUDGE_WORDS = frozenset(
     {
         # english
-        "anyone", "news", "update", "updates", "waiting", "still", "reply", "answer", "respond",
-        "there", "status", "progress",
+        "news", "update", "updates", "waiting", "reply", "answer", "anyone", "status", "progress",
         # portuguese
-        "alguem", "novidade", "novidades", "atualizacao", "aguardando", "esperando", "ainda",
-        "resposta", "responde", "responder", "cade", "alo", "retorno",
+        "novidade", "novidades", "atualizacao", "aguardando", "esperando", "resposta", "retorno",
+        "cade", "alguem",
+    }
+)  # fmt: skip
+# Words that may stand beside a nudge word. Every word of a nudge must be in one of the two lists,
+# so a real question that happens to hold "still" or "retorno" is never taken for a nudge.
+_NUDGE_FILLERS = frozenset(
+    {
+        "any", "is", "are", "the", "my", "yet", "a", "what", "s", "about", "please", "pls", "still",
+        "there", "and", "then", "nothing", "request", "e", "ai", "ja", "tem", "teve", "alguma",
+        "algum", "o", "do", "da", "meu", "minha", "pedido", "por", "favor", "entao", "nada",
+        "ainda", "alo", "hello", "hey", "hi", "oi", "ola",
     }
 )  # fmt: skip
 NUDGE_MAX_WORDS = 5
-# Whole messages that nudge on their own, with the marks taken off.
+# Whole messages made only of fillers that still nudge, marks taken off.
 _NUDGE_PHRASES = frozenset(
-    {"e entao", "entao", "and then", "hello", "hey", "hi", "oi", "ola", "alo", "anyone there"}
-)
+    {
+        "e entao", "entao", "and then", "hello", "hey", "hi", "oi", "ola", "alo", "anyone there",
+        "what about my request", "e o meu pedido", "e meu pedido", "and my request",
+    }
+)  # fmt: skip
 
 
 def is_nudge(texts: Sequence[str]) -> bool:
     """Every unanswered message only asks whether anything happened: marks alone, or a few words
-    with a word of waiting. A real question is never a nudge."""
+    all taken from a closed list, with a word of waiting or a known phrase. A real question is
+    never a nudge, whatever ordinary word it holds."""
     if not texts:
         return False
     for text in texts:
@@ -81,9 +94,11 @@ def is_nudge(texts: Sequence[str]) -> bool:
         if _MARKS_ONLY.match(plain):
             continue
         words = re.findall(r"[a-z]+", plain)
-        if " ".join(words) in _NUDGE_PHRASES:
-            continue
-        if not words or len(words) > NUDGE_MAX_WORDS or not _NUDGE_WORDS.intersection(words):
+        if not words or len(words) > NUDGE_MAX_WORDS:
+            return False
+        if not all(word in _NUDGE_WORDS or word in _NUDGE_FILLERS for word in words):
+            return False
+        if not _NUDGE_WORDS.intersection(words) and " ".join(words) not in _NUDGE_PHRASES:
             return False
     return True
 
@@ -106,39 +121,38 @@ def asks_for_exception(texts: Sequence[str]) -> bool:
     return any(stem in plain for stem in _EXCEPTION_STEMS)
 
 
-# The last sentence of a reply that only offers more help. A question that asks for a detail the
-# team needs is not here on purpose: "What is your order number?" stays.
+# The last sentence of a reply that only offers more help. It must START with the offer (up to two
+# lead words, as in "And is there anything else?"), so a question that asks for a detail the team
+# needs ("While you wait, what is your order number?") stays.
 _OFFER = re.compile(
-    r"""(?:
-        \b(?:is\ there|are\ there|do\ you\ need|would\ you\ like|anything)\b
-          .*\b(?:else|more|further)\b
-      | \bcan\ i\ (?:help|assist)\b
-      | \bmay\ i\ (?:help|assist)\b
-      | \bwhile\ you\ (?:wait|are\ waiting)\b
-      | \bmore\ (?:questions|doubts)\b
-      | \bmais\ (?:alguma|algum)\b
-      | \balgo\ mais\b
-      | \bposso\ (?:te\ |lhe\ )?ajudar\b
-      | \bprecisa\ de\ mais\b
-      | \benquanto\ (?:isso|aguarda|espera|voce\ espera|voce\ aguarda)\b
-      | \boutra\ duvida\b
+    r"""^\W*(?:\w+\W+){0,2}?(?:
+        (?:is\ there|are\ there|do\ you\ need|would\ you\ like|anything)\b.*\b(?:else|further)\b
+      | anything\ more\b
+      | (?:can|may)\ i\ (?:help|assist)\b
+      | mais\ (?:alguma|algum)\ (?:coisa|duvida|pergunta)\b
+      | algo\ mais\ (?:que|em\ que)\b
+      | posso\ (?:te\ |lhe\ )?ajudar\b
+      | precisa\ de\ mais\ (?:alguma|algum|nada|ajuda)\b
+      | outra\ duvida\b
     )""",
     re.VERBOSE | re.DOTALL,
 )
+# A sentence ends at a mark followed by white space, or at a line break: never inside "$12.50".
+_BOUNDARY = re.compile(r"[.!?](?=\s)|\n")
 
 
 def strip_closing_offer(reply: str) -> str:
     """``reply`` without a last sentence that only asks whether there is anything else.
 
-    Only a question that ends the reply is ever cut, and only when it reads as an offer of more
-    help. Nothing else in the reply is touched; an empty result means the whole reply was the
-    offer."""
+    Only a question that ends the reply is ever cut, and only when that last sentence opens as an
+    offer of more help. Nothing else in the reply is touched; an empty result means the whole
+    reply was the offer."""
     text = reply.rstrip()
     if not text.endswith("?"):
         return reply
-    cut = max(text.rfind(mark, 0, len(text) - 1) for mark in ".!?\n")
+    cut = max((m.start() for m in _BOUNDARY.finditer(text, 0, len(text) - 1)), default=-1)
     last = text[cut + 1 :].strip()
-    if _OFFER.search(_plain(last)):
+    if _OFFER.match(_plain(last)):
         return text[: cut + 1].rstrip()
     return reply
 
@@ -178,3 +192,14 @@ def hand_off(said: str, lang: Lang, *, quiet: bool, hours: int = 0) -> str:
             return t("handoff_followup", lang)
         return pick(said, lang, WAITING_KEYS, hours) or t("waiting_open", lang)
     return compose("handoff_default", lang, hours)
+
+
+def is_fixed_line(text: str) -> bool:
+    """``text`` is exactly one of the lines above, in either language, with or without the answer
+    time after it: a model that copied a hand-off line did not answer."""
+    body = text.strip()
+    languages: tuple[Lang, Lang] = ("pt", "en")
+    for lang in languages:
+        before, after = STRINGS["answer_time_line"][lang].split("{hours}")
+        body = re.sub(rf"\s*{re.escape(before)}\d+{re.escape(after)}$", "", body)
+    return any(body == t(key, lang) for key in HAND_OFF_KEYS for lang in languages)
