@@ -28,6 +28,8 @@ from tn_assist.waiting_words import (
     NUDGE_KEYS,
     WAITING_KEYS,
     asks_for_exception,
+    compose,
+    drop_said,
     hand_off,
     is_nudge,
     pick,
@@ -883,3 +885,69 @@ def test_the_answer_time_reaches_the_first_line_the_helper_writes(tmp_path: Path
     assert "usually answer within 48 hours" in got(rig)[-1]
     customer(rig, "ok", FakeHarness(say(None)))
     assert "usually answer within 48 hours" not in got(rig)[-1]  # said once
+
+
+# --- round 3, third reviewer ------------------------------------------------------------------
+
+
+def test_a_copied_line_before_a_numbered_list_keeps_the_list(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "ok", FakeHarness(say(None, about_plans=False)))
+    first = got(rig)[-1]
+    steps = "To connect:\n1. Open Numbers\n2. Scan the code with your phone"
+    customer(
+        rig,
+        "how do I connect my number?",
+        FakeHarness(say(f"{first}\n\n{steps}", about_plans=False)),
+    )
+    assert got(rig)[-1] == steps
+
+
+def test_a_copied_hand_off_line_with_only_an_emoji_is_no_answer(tmp_path: Path) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    customer(rig, "I want a person", FakeHarness(say(None, escalate=CALL, language="en")))
+    first = got(rig)[-1]
+    rig.administrator_says("/retomar ana", FakeHarness())
+    customer(
+        rig,
+        "my card was charged twice",
+        FakeHarness(say(f"{first} \U0001f642", escalate=CALL, language="en")),
+    )
+    assert got(rig)[-1] not in ("\U0001f642", first)
+    assert got(rig)[-1] == t("handoff_followup", "en")
+
+
+def test_drop_said_leaves_nothing_when_only_the_time_sentence_or_a_mark_is_left() -> None:
+    said = t("waiting_default", "en")
+    stated = t("answer_time_line", "en", hours="24")
+    assert drop_said(f"{stated} {said}", said + " " + stated) == ""
+    assert drop_said(f"{said}!", said) == ""
+    assert drop_said(f"{said} {stated}", said + " " + stated) == ""
+    assert drop_said(f"{said} {stated} Open Numbers.", said) == "Open Numbers."
+
+
+@pytest.mark.parametrize("key", ["handoff_quiet", "handoff_followup"])
+def test_every_hand_off_line_can_carry_the_answer_time(key: str) -> None:
+    assert t("answer_time_line", "en", hours="48") in compose(key, "en", 48, "")
+    said = compose(key, "en", 48, "")
+    assert "usually answer within" not in compose(key, "en", 48, said)  # said once, not again
+
+
+def test_the_goodbye_hand_off_carries_the_answer_time(tmp_path: Path) -> None:
+    from tests.unit.test_customer_ends_the_conversation import GOODBYE
+
+    base = ["--base", str(tmp_path), "--org", f.ORG, "--number", f.NUM]
+    rig = Rig(tmp_path, ai_notice=False)
+    assert main([*base, "answer-time", "48"]) == 0
+    customer(rig, GOODBYE, FakeHarness(say(None, no_reply_needed=True)))
+    assert got(rig)[-1].endswith("Em geral, respondem em até 48 horas.")
+
+
+def test_an_opt_out_while_waiting_is_confirmed_as_an_opt_out(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(
+        rig,
+        "please stop writing to me",
+        FakeHarness(say("Understood, I will stop.", state="do_not_contact")),
+    )
+    assert got(rig)[-1] == t("dnc_default", "en")

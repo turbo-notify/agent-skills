@@ -33,7 +33,7 @@ NUDGE_KEYS = ("waiting_sorry", "waiting_sorry_again", "waiting_sorry_third")
 #: Every line that tells a customer a person was called or is awaited.
 HAND_OFF_KEYS = ("handoff_default", "handoff_followup", "handoff_quiet", *WAITING_KEYS, *NUDGE_KEYS)
 #: The lines that carry the answer time when the business set one.
-_WITH_TIME = frozenset({"handoff_default", *WAITING_KEYS, *NUDGE_KEYS})
+_WITH_TIME = frozenset(HAND_OFF_KEYS)
 
 MIN_HOURS = 2
 MAX_HOURS = 72
@@ -260,10 +260,10 @@ def hand_off(
     After a goodbye it asks for nothing. After a hand-off or waiting line was said lately it
     reads as "I passed that on", not as a first contact."""
     if quiet:
-        return t("handoff_quiet", lang)
+        return compose("handoff_quiet", lang, hours, said)
     if said_any(said, HAND_OFF_KEYS):
         if not said_any(said, ("handoff_followup",)):
-            return t("handoff_followup", lang)
+            return compose("handoff_followup", lang, hours, said)
         return pick(said, lang, WAITING_KEYS, hours, open_question=open_question) or t(
             "waiting_open", lang
         )
@@ -281,20 +281,35 @@ def is_fixed_line(text: str) -> bool:
     return any(body == normalize(t(key, lang)) for key in HAND_OFF_KEYS for lang in languages)
 
 
+def _loose(text: str) -> str:
+    """``text`` as a pattern that any white space, a line break included, may separate."""
+    return r"\s+".join(re.escape(word) for word in text.split())
+
+
 def drop_said(reply: str, said: str) -> str:
     """``reply`` without any fixed line (either language, with or without the answer time) that
     is among the words said lately: a model that copied it and added something kept only what
-    is new. Unchanged when no such line is in it."""
+    is new, with its own line breaks. Empty when nothing with a word is left. Unchanged when no
+    such line is in it."""
     heard = normalize(said)
-    body = normalize(reply)
+    body = reply.translate(_APOSTROPHES)
     changed = False
     languages: tuple[Lang, Lang] = ("pt", "en")
     for lang in languages:
         before, after = STRINGS["answer_time_line"][lang].split("{hours}")
-        time_part = rf"(?:\s*{re.escape(before)}\d+{re.escape(after)})?"
+        time_part = rf"(?:\s*{_loose(before)}\s*\d+\s*{_loose(after)})?"
         for key in HAND_OFF_KEYS:
             line = normalize(t(key, lang))
-            if line in heard and line in body:
-                body = re.sub(re.escape(line) + time_part, "", body)
-                changed = True
-    return " ".join(body.split()) if changed else reply
+            if line in heard:
+                body, count = re.subn(_loose(line) + time_part, "", body)
+                changed = changed or count > 0
+    if not changed:
+        return reply
+    for lang in languages:  # the time sentence, said lately, goes with the line it belongs to
+        before, after = STRINGS["answer_time_line"][lang].split("{hours}")
+        pattern = re.compile(rf"{_loose(before)}\s*\d+\s*{_loose(after)}")
+        body = pattern.sub(lambda m: "" if normalize(m.group(0)) in heard else m.group(0), body)
+    body = re.sub(r"[ \t]{2,}", " ", body)
+    body = re.sub(r"[ \t]*\n[ \t]*", "\n", body)
+    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    return body if re.search(r"\w", body) else ""
