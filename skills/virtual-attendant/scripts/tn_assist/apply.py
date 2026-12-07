@@ -783,6 +783,8 @@ def _waiting_words(
     if reply is not None:
         business = str(load_config(ws).get("business_name") or "")
         reply = wait_words.strip_closing_offer(reply, business).strip() or None
+    if reply is not None:
+        reply = wait_words.drop_said(reply, said).strip() or None
     if reply is not None and wait_words.is_fixed_line(reply):
         reply = None
     if reply is None:
@@ -804,7 +806,7 @@ def _keep_serving(
     """A turn while a person is awaited: answer, add no second call, say who wrote."""
     lang = customer_lang(ws, key)
     reply = _waiting_words(ws, key, item, decision, lang, now)
-    if reply == _last_said(ws, key):
+    if wait_words.normalize(reply) == wait_words.normalize(_last_said(ws, key)):
         reply = ""  # the same sentence twice is a machine talking
     if reply:
         ctx.say(reply)
@@ -1445,7 +1447,12 @@ def apply_contact_decision(
             hours=wait_words.answer_time_hours(load_config(ws)),
             open_question=_asked_lately(ws, key),
         )
-        ctx.say(decision.reply or hand_line)
+        own_words = decision.reply
+        if own_words:
+            own_words = wait_words.drop_said(own_words, _said_lately(ws, key)).strip()
+            if wait_words.is_fixed_line(own_words):
+                own_words = ""  # a copied hand-off line is not an answer
+        ctx.say(own_words or hand_line)
         if not ctx.blocked:
             _remember(ws, key, decision, now)
             ctx.out += _open_escalation(ws, key, escalation, now, load_state(ws, key))

@@ -127,7 +127,7 @@ def test_a_reply_that_was_only_an_offer_becomes_a_waiting_line(tmp_path: Path) -
 
 def test_a_closing_offer_is_left_alone_when_nobody_is_awaited(tmp_path: Path) -> None:
     rig = Rig(tmp_path, ai_notice=False)
-    reply = "We open at nine. Is there anything else you'd like to know?"
+    reply = "We open in the morning. Is there anything else you'd like to know?"
     customer(rig, "what time do you open?", FakeHarness(say(reply)))
     assert got(rig)[-1] == reply
 
@@ -725,3 +725,87 @@ def test_nothing_else_is_needed_is_said_once_in_a_conversation(tmp_path: Path) -
     said = " ".join(t(key, "en") for key in HAND_OFF_KEYS if key != "waiting_default")
     assert "nothing else is needed" not in said.lower()
     assert "don't need to send anything else" not in said.lower()
+
+
+# --- round 3 ---------------------------------------------------------------------------------
+
+
+def test_a_hand_off_line_the_model_copies_on_a_new_escalation_is_not_sent_twice(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    customer(rig, "I want a person", FakeHarness(say(None, escalate=CALL, language="en")))
+    first = got(rig)[-1]
+    rig.administrator_says("/retomar ana", FakeHarness())
+    customer(
+        rig,
+        "my card was charged twice",
+        FakeHarness(say(first, escalate=CALL, language="en")),
+    )
+    assert got(rig).count(first) == 1
+
+
+def test_a_copied_waiting_line_with_more_words_keeps_only_the_new_words(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "ok", FakeHarness(say(None, about_plans=False)))
+    first = got(rig)[-1]
+    customer(
+        rig,
+        "what time do you open?",
+        FakeHarness(say(f"{first} We open in the morning.", about_plans=False)),
+    )
+    assert got(rig)[-1] == "We open in the morning."
+    assert got(rig).count(first) == 1
+
+
+def test_a_copied_line_with_curly_apostrophes_is_the_same_line(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "ok", FakeHarness(say(None, about_plans=False)))
+    first = got(rig)[-1]
+    assert "'" in first
+    customer(
+        rig,
+        "thanks again",
+        FakeHarness(say(first.replace("'", "’"), about_plans=False)),
+    )
+    assert got(rig).count(first) == 1
+    assert not any("’" in text for text in got(rig))
+
+
+def test_the_other_language_does_not_repeat_a_line_after_a_language_switch(tmp_path: Path) -> None:
+    rig = _waiting(tmp_path)
+    customer(rig, "ok", FakeHarness(say(None, about_plans=False, language="en")))
+    customer(rig, "ok", FakeHarness(say(None, about_plans=False, language="pt")))
+    assert got(rig)[-1] != t("waiting_default", "pt")
+    assert got(rig)[-2] == t("waiting_default", "en")
+
+
+def test_a_price_question_with_the_word_attendant_is_not_a_request_to_the_team() -> None:
+    assert not asks_for_exception(["Quanto custa o atendente virtual?"])
+    assert asks_for_exception(["Quero falar com um atendente humano"])
+
+
+def test_the_contract_does_not_call_a_question_mark_right_after_its_words_a_nudge() -> None:
+    from tn_assist import pack
+
+    root = Path(__file__).resolve().parents[2] / "skills" / "virtual-attendant"
+    reference = (root / "references" / "contact-turn.md").read_text(encoding="utf-8")
+    sentence = 'A "?" right after your own message asks about what you just said'
+    assert sentence in pack.WAITING_RULE
+    assert sentence in reference
+
+
+def test_a_copied_hand_off_line_with_more_words_on_a_new_escalation_keeps_the_new_words(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path, ai_notice=False)
+    customer(rig, "I want a person", FakeHarness(say(None, escalate=CALL, language="en")))
+    first = got(rig)[-1]
+    rig.administrator_says("/retomar ana", FakeHarness())
+    customer(
+        rig,
+        "my card was charged twice",
+        FakeHarness(say(f"{first} The charge will be checked.", escalate=CALL, language="en")),
+    )
+    assert got(rig)[-1] == "The charge will be checked."
+    assert got(rig).count(first) == 1

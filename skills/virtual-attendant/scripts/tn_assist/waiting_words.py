@@ -55,6 +55,12 @@ def _plain(text: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
+def normalize(text: str) -> str:
+    """``text`` with typographic apostrophes made straight and white space collapsed, so a line a
+    model copied with a curly apostrophe or another line break is still the same line."""
+    return " ".join(text.translate(_APOSTROPHES).split())
+
+
 _MARKS_ONLY = re.compile(r"^[\s?!.¿¡…]+$")
 _NUDGE_WORDS = frozenset(
     {
@@ -114,7 +120,8 @@ _EXCEPTION_STEMS = re.compile(
     r"(?<![a-z])(?:exception|excecao|free of charge|for free\b|de graca|gratuit|waive|prioriz|"
     r"priorit|urgent|human|humano|instructor|professor|student|estudante|aluno|afford|"
     r"nao posso pagar|can'?t pay|cannot pay|discount|desconto|one-time|uma vez so|support agent|"
-    r"atendente|the team\b|a equipe\b|liberar|so mais um|so desta vez|so dessa vez|"
+    r"atendente humano|falar com (?:um |uma |o |a )?atendente|the team\b|a equipe\b|liberar|"
+    r"so mais um|so desta vez|so dessa vez|"
     r"just this once|just this one|only this one)"
 )
 
@@ -215,7 +222,7 @@ def compose(key: str, lang: Lang, hours: int = 0, said: str = "") -> str:
     line = t(key, lang)
     if hours and key in _WITH_TIME:
         stated = t("answer_time_line", lang, hours=str(hours))
-        if stated not in said:
+        if stated not in normalize(said):
             line = f"{line} {stated}"
     return line
 
@@ -223,7 +230,8 @@ def compose(key: str, lang: Lang, hours: int = 0, said: str = "") -> str:
 def said_any(said: str, keys: Sequence[str]) -> bool:
     """One of the lines, in either language and with or without the answer time, is in ``said``."""
     languages: tuple[Lang, Lang] = ("pt", "en")
-    return any(t(key, lang) in said for key in keys for lang in languages)
+    heard = normalize(said)
+    return any(normalize(t(key, lang)) in heard for key in keys for lang in languages)
 
 
 def pick(
@@ -237,7 +245,7 @@ def pick(
     for key in keys:
         if open_question and key in _CLOSED:
             continue
-        if t(key, lang) not in said:
+        if not said_any(said, (key,)):
             return compose(key, lang, hours, said)
     return None
 
@@ -252,7 +260,7 @@ def hand_off(
     if quiet:
         return t("handoff_quiet", lang)
     if said_any(said, HAND_OFF_KEYS):
-        if t("handoff_followup", lang) not in said:
+        if not said_any(said, ("handoff_followup",)):
             return t("handoff_followup", lang)
         return pick(said, lang, WAITING_KEYS, hours, open_question=open_question) or t(
             "waiting_open", lang
@@ -263,9 +271,28 @@ def hand_off(
 def is_fixed_line(text: str) -> bool:
     """``text`` is exactly one of the lines above, in either language, with or without the answer
     time after it: a model that copied a hand-off line did not answer."""
-    body = text.strip()
+    body = normalize(text)
     languages: tuple[Lang, Lang] = ("pt", "en")
     for lang in languages:
         before, after = STRINGS["answer_time_line"][lang].split("{hours}")
         body = re.sub(rf"\s*{re.escape(before)}\d+{re.escape(after)}$", "", body)
-    return any(body == t(key, lang) for key in HAND_OFF_KEYS for lang in languages)
+    return any(body == normalize(t(key, lang)) for key in HAND_OFF_KEYS for lang in languages)
+
+
+def drop_said(reply: str, said: str) -> str:
+    """``reply`` without any fixed line (either language, with or without the answer time) that
+    is among the words said lately: a model that copied it and added something kept only what
+    is new. Unchanged when no such line is in it."""
+    heard = normalize(said)
+    body = normalize(reply)
+    changed = False
+    languages: tuple[Lang, Lang] = ("pt", "en")
+    for lang in languages:
+        before, after = STRINGS["answer_time_line"][lang].split("{hours}")
+        time_part = rf"(?:\s*{re.escape(before)}\d+{re.escape(after)})?"
+        for key in HAND_OFF_KEYS:
+            line = normalize(t(key, lang))
+            if line in heard and line in body:
+                body = re.sub(re.escape(line) + time_part, "", body)
+                changed = True
+    return " ".join(body.split()) if changed else reply
