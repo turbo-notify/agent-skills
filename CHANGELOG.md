@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.5
+
+The ChatGPT listing reads shorter.
+
+- The description shown when someone opens the plugin in ChatGPT is about half as long: what it does on WhatsApp, what you need before you start and where the full guide is. The portal translation to Portuguese follows.
+- The first sentence, the short description, the name, the starter prompts and the capabilities do not change. Nothing in the skills, the helper or the attendant changes.
+
 ## 1.8.4
 
 A customer who waits for a person is answered like a person would answer.

@@ -313,12 +313,12 @@ def test_the_listing_puts_the_day_plan_first_and_sells_nothing(archive: Path) ->
     translated = block["publication"]["translations"]["pt-BR"]["description"]
     assert interface["capabilities"][0] == "Let your AI agent plan your day from WhatsApp"
     for text, heading, first in (
-        (interface["longDescription"], "Good first requests", "Plan your day from your WhatsApp"),
-        (translated, "Bons primeiros pedidos", "Planejar o dia a partir do seu WhatsApp"),
+        (interface["longDescription"], "What you can do on WhatsApp", "Plan your day:"),
+        (translated, "O que você pode fazer no WhatsApp", "Planejar o dia:"),
     ):
         sections = text.split("\n\n")
-        requests = next(s for s in sections if s.startswith(heading))
-        assert requests.split("\n")[1].startswith(first)
+        uses = next(s for s in sections if s.startswith(heading))
+        assert uses.split("\n")[1].startswith(first)
         for section in sections:
             assert "WhatsApp" in section, f"a section does not name WhatsApp: {section[:60]!r}"
         assert not re.search(
@@ -328,6 +328,18 @@ def test_the_listing_puts_the_day_plan_first_and_sells_nothing(archive: Path) ->
             re.IGNORECASE,
         )
         assert not re.search(r"one hour|uma hora|last hour|última hora", text, re.IGNORECASE)
+
+
+def test_the_listing_text_stays_short_enough_to_read_in_the_modal() -> None:
+    """Owner decision 2026-12-13 (card plan#327): the text ChatGPT shows when the plugin is
+    opened was one heavy block of about 3,200 characters. It is a short description of the use
+    now; the details live in the documentation the text links to."""
+    block = json.loads((ROOT / "tools" / "openai_listing.json").read_text(encoding="utf-8"))
+    interface = block["interface"]["longDescription"]
+    translated = block["publication"]["translations"]["pt-BR"]["description"]
+    for text in (interface, translated):
+        assert len(text) <= 1700
+        assert len(text.split("\n\n")) <= 4
 
 
 def test_the_attendant_in_the_archive_states_no_fixed_period(archive: Path) -> None:  # A5
