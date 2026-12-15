@@ -1,12 +1,20 @@
 # Changelog
 
-## Unreleased
+## 1.9.0
 
 Nobody is forgotten when the number goes down, and the attendant knows what day it is.
 
 - When the number comes back after a disconnection, the administrators get one message with the conversations left without an answer and whose they are, instead of one notice per customer that expired with the number down. A conversation a person already took is not named, and nothing is sent when none is left.
 - The attendant knows the date and time of the business: it can say what day it is, the day a written deadline falls on and whether the business is open. It says open or closed only from hours written in the knowledge, and a holiday that is not there goes to a person.
 - New `tn_assist time-zone <zone|off>`, such as `America/Sao_Paulo`. Without it the zone of the computer is used, and nothing is told when the computer runs on UTC, as most servers do: set it there.
+- An answer the model wrote twice because it noticed it had used the wrong language is now sent in the corrected wording. Before, both were refused and the customer got the hand-off line.
+
+## 1.8.5
+
+The ChatGPT listing reads shorter.
+
+- The description shown when someone opens the plugin in ChatGPT is about half as long: what it does on WhatsApp, what you need before you start and where the full guide is. The portal translation to Portuguese follows.
+- The first sentence, the short description, the name, the starter prompts and the capabilities do not change. Nothing in the skills, the helper or the attendant changes.
 
 ## 1.8.4
 
