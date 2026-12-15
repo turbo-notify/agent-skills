@@ -37,6 +37,7 @@ from tn_assist.runner import ChildFailed, RunnerConfig, run_child, run_cycle
 from tn_assist.state import ContactState, load_state
 from tn_assist.store import read_json, read_jsonl
 from tn_assist.timeutil import utc_iso
+from tn_assist.today import OFF
 from tn_assist.tokens import estimate_tokens
 
 ORG = "org_" + "e" * 32
@@ -173,7 +174,7 @@ def _no_sleep(seconds: float) -> None:
     return None
 
 
-def create_workspace(shop: Shop, base: Path) -> Workspace:
+def create_workspace(shop: Shop, base: Path, time_zone: str = OFF) -> Workspace:
     """A workspace set up the way the skill sets one up: ``init``, then the owner's knowledge."""
     argv = [
         "--base", str(base), "--org", ORG, "--number", NUM, "init",
@@ -199,6 +200,8 @@ def create_workspace(shop: Shop, base: Path) -> Workspace:
     # On in the evaluation only: the checker reads the language of the answer from that line.
     # The shipped default is off; `strip_disclosure` handles an answer with or without it.
     config["ai_notice"] = True
+    # Off unless the check is about dates, so that the older sets measure what they always did.
+    config["time_zone"] = time_zone
     save_config(ws, config)
     return ws
 
@@ -240,13 +243,15 @@ class Session:
         model: Optional[str],
         env: Mapping[str, str],
         step: timedelta = timedelta(minutes=1),
+        start: datetime = START,
+        time_zone: str = OFF,
     ) -> None:
         self.shop = shop
-        self.ws = create_workspace(shop, base)
+        self.ws = create_workspace(shop, base, time_zone)
         self.api = FakeApi()
         self.recorder = recorder
         self.step = step
-        self.now = START
+        self.now = start
         self.cfg = RunnerConfig(
             self.ws, "claude-code", api_key="", api_base=API_BASE, mcp_url=MCP_URL,
             interval_s=20, model=model, env=dict(env),

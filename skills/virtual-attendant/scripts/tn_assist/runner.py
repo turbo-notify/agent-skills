@@ -62,7 +62,15 @@ from tn_assist.memory import (
     revise_old_caps,
     set_text_at,
 )
-from tn_assist.outage import NUMBER_DOWN, is_summary, lost_answer, send_key, summary_text, told
+from tn_assist.outage import (
+    NUMBER_DOWN,
+    is_summary,
+    lost_answer,
+    over,
+    send_key,
+    summary_text,
+    told,
+)
 from tn_assist.pack import build_pack
 from tn_assist.paths import ContactKey, Workspace
 from tn_assist.profiles import Child, Role, UnsupportedHarness, build_child
@@ -416,15 +424,15 @@ def _execute(
         hold = op.get("not_before")
         if hold and parse_iso(hold) > now:
             continue
+        summary: str | None = None  # written now, never kept in the outbox: it names customers
         if is_summary(op):
             if not summaries:
                 continue
-            text = summary_text(ws)
-            if text is None:  # a person already took every conversation it would name
+            summary = summary_text(ws)
+            if summary is None:  # a person already took every conversation it would name
                 outbox_done(ws, op)
-                told(ws)
+                over(ws)
                 continue
-            op = {**op, "text": text}
         morning = held_until(op, now)
         if (
             morning is not None
@@ -438,7 +446,7 @@ def _execute(
         waited = 0
         while True:
             try:
-                _attempt(api, ws.num_id, op)
+                _attempt(api, ws.num_id, {**op, "text": summary} if summary else op)
             except ApiError as error:
                 kind = classify(error)
                 if kind == "pacing" and waited < PACING_RETRIES:
@@ -483,6 +491,9 @@ def _execute(
                     continue
                 outbox_done(ws, op)
                 _log(ws, "delivery_refused", status=error.status, code=error.code)
+                if is_summary(op):
+                    over(ws)
+                    break
                 if _tell_undelivered(ws, op, error, now):
                     refused += 1  # the notice names the customer and the cause
                 elif kind == "quota":
@@ -493,8 +504,9 @@ def _execute(
                 break
             after_delivery(ws, op, now)  # first: counted once per key, so a crash here is safe
             outbox_done(ws, op)
-            if is_summary(op):
-                told(ws)
+            if summary is not None:
+                told(ws, summary, now)
+                refused += 1  # the administrators' copies were queued: they leave now
             report.sent += 1
             break
     return refused

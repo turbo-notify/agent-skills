@@ -171,9 +171,10 @@ def test_the_customer_turn_reference_and_skill_md_state_the_no_derivation_rules(
     turn = (REFS / "contact-turn.md").read_text()
     for needle in (
         "Do not add up, multiply or discount prices",
-        "You do not know today's date or the time",
+        "The date and time are only what the pack says",
+        "you do not know today's date or the time",
         "do not turn a date into a weekday",
         "Do not conclude from a missing entry",
     ):
         assert needle in turn, needle
-    assert "Work out a total, a date or what day it is" in SKILL_MD.read_text()
+    assert "Work out a total, or take a date from memory" in SKILL_MD.read_text()

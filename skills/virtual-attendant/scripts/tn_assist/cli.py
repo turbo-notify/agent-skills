@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any
 
-from tn_assist import __version__, doctor, service
+from tn_assist import __version__, doctor, service, today
 from tn_assist import live as live_pages
 from tn_assist.admins import (
     AdminError,
@@ -489,6 +489,7 @@ def cmd_status(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
         "ai_notice": config.get("ai_notice") is True,
         "own_platform": own_platform(config),
         "answer_time_hours": answer_time_hours(config) or None,
+        "time_zone": config.get("time_zone"),
         "pending": pending_count(ws),
         "waiting_for_a_person": len(queue_entries(ws)),
         "last_tick_at": cursor.get("last_tick_at") if isinstance(cursor, dict) else None,
@@ -631,6 +632,17 @@ def cmd_set(ws: Workspace, args: argparse.Namespace) -> dict[str, Any]:
             config["answer_time_hours"] = hours
         save_config(ws, config)
         return {"answer_time_hours": answer_time_hours(config) or None}
+    if args.setting == "time-zone":
+        if args.value != today.OFF and today.zone_of(args.value) is None:
+            raise CliError(
+                "invalid_time_zone",
+                "use a zone name such as America/Sao_Paulo, or off; if the name is right, this "
+                "computer has no time zone data",
+            )
+        config["time_zone"] = args.value
+        save_config(ws, config)
+        local = today.business_now(config, datetime.now(timezone.utc))
+        return {"time_zone": args.value, "now": f"{local:%Y-%m-%d %H:%M}" if local else None}
     if args.setting == "own-platform":
         if args.value == "off":
             config.pop("own_platform", None)
@@ -933,6 +945,8 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("value", choices=values)
     p = add("answer-time", now=False)
     p.add_argument("value", help="the usual answer time in hours (2 to 72), or off")
+    p = add("time-zone", now=False)
+    p.add_argument("value", help="the zone of the business, such as America/Sao_Paulo, or off")
     p = add("own-platform", now=False)
     p.add_argument("value", help="the pricing page (https address), or off")
     p = add("undelivered")
@@ -1033,7 +1047,14 @@ def main(
                 ws = Workspace.open(Path(base), org, number, create=False)
             except (FileNotFoundError, InvalidWorkspaceId) as error:
                 raise CliError("no_workspace", "run init first") from error
-            if args.command in ("mode", "lang", "ai-notice", "own-platform", "answer-time"):
+            if args.command in (
+                "mode",
+                "lang",
+                "ai-notice",
+                "own-platform",
+                "answer-time",
+                "time-zone",
+            ):
                 args.setting = args.command
                 payload = cmd_set(ws, args)
             else:

@@ -94,11 +94,13 @@ def test_the_contract_rules_out_totals_calendar_reasoning_and_conclusions_from_a
     tmp_path: Path,
 ) -> None:  # AC24, found by the live run of 40 unanswerable questions
     ws = setup(tmp_path)
+    save_config(ws, {**load_config(ws), "time_zone": "off"})
     pack = build_pack(ws, item_for(ws, f.ANA, f.inbound_text(preview="oi")), now=NOW)
     rules = pack.text.split("## ")[0]
     for needle in (
         "Quote a price only as the knowledge writes it. Never add up, multiply or discount prices",
-        "never work out a total, an installment or a delivery date yourself",
+        "never work out a total or an installment yourself",
+        "never work out a delivery date",
         "You do not know today's date, the day of the week or the time of day",
         "never turn a date into a weekday",
         "Do not conclude from what the knowledge leaves out",

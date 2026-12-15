@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from tn_assist import __version__
+from tn_assist import __version__, outage
 from tn_assist.admins import (
     ConnectedNumberNeedsConfigurator,
     ConnectedNumberNeedsConfirmation,
@@ -1224,6 +1224,7 @@ def _erase_from(root: Path, key: ContactKey) -> None:
     escalation = root / "escalations" / f"{key}.json"
     if escalation.exists():
         escalation.unlink()
+    outage.forget(root, key)
     drafts_path = root / "drafts.json"
     drafts = read_json(drafts_path, {})
     if isinstance(drafts, dict) and drafts.get("drafts"):

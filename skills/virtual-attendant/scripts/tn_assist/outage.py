@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from tn_assist.apply import (
     NotifyAdmins,
-    NotifySelfChat,
     display_name,
     hand_over_undelivered,
     skip_reminder,
@@ -33,9 +33,9 @@ SHOWN = 20
 _FILE = "number-down.json"
 
 
-def _read(ws: Workspace) -> dict[str, Any]:
+def _contacts(ws: Workspace) -> list[str]:
     data = read_json(ws.path(_FILE), {})
-    return data if isinstance(data, dict) else {}
+    return [str(c) for c in data.get("contacts", [])] if isinstance(data, dict) else []
 
 
 def is_summary(op: dict[str, Any]) -> bool:
@@ -43,30 +43,44 @@ def is_summary(op: dict[str, Any]) -> bool:
 
 
 def lost_answer(ws: Workspace, op: dict[str, Any], now: datetime) -> None:
-    """Hand the conversation to a person and leave the telling to the summary."""
+    """Hand the conversation to a person and leave the telling to the summary.
+
+    What waits in the outbox is one row for the number's own chat, with no name in it: the text is
+    written and the administrators are read when it leaves, days later perhaps, so a customer who
+    was erased is not named and a number that is no longer an administrator's gets nothing.
+    """
     contact = str(op["contact"])
     hand_over_undelivered(ws, contact, op["idempotency_key"], NUMBER_DOWN, now)
     skip_reminder(ws, ContactKey.parse(contact), now)  # the summary says it, once
-    data = _read(ws)
-    since = str(data.get("since") or op.get("queued_at") or utc_iso(now))
-    contacts = [c for c in data.get("contacts", []) if isinstance(c, str)]
+    contacts = _contacts(ws)
     if contact not in contacts:
-        contacts.append(contact)
-    write_json_atomic(ws.path(_FILE), {"since": since, "contacts": contacts})
-    text = summary_text(ws)
-    if text is None or any(is_summary(pending) for pending in outbox_pending(ws)):
+        write_json_atomic(ws.path(_FILE), {"contacts": [*contacts, contact]})
+    if any(is_summary(pending) for pending in outbox_pending(ws)):
         return
-    waiting = expand(ws, [NotifyAdmins(text), NotifySelfChat(text)], seed=f"number-back-{since}")
-    outbox_add(ws, [{**row, "outage": True} for row in waiting], now=now)
+    marker = {
+        "op": "send",
+        "to": str(load_config(ws).get("connected_number", "")),
+        "text": "number-back",
+        "idempotency_key": f"number-back-{op['idempotency_key']}"[:120],
+        "outage": True,
+    }
+    outbox_add(ws, [marker], now=now)
+
+
+def forget(root: Path, key: ContactKey) -> None:
+    """Take one customer out of the list (the live one, or a copy a migration made)."""
+    path = root / _FILE
+    data = read_json(path, None)
+    if isinstance(data, dict) and str(key) in data.get("contacts", []):
+        write_json_atomic(path, {"contacts": [c for c in data["contacts"] if c != str(key)]})
 
 
 def summary_text(ws: Workspace) -> str | None:
     """The summary as it is true now, or ``None`` when a person already took every conversation."""
-    data = _read(ws)
     lang = _lang(ws)
     waiting = []
-    for contact in data.get("contacts", []):
-        key = ContactKey.parse(str(contact))
+    for contact in _contacts(ws):
+        key = ContactKey.parse(contact)
         if load_state(ws, key).state is ContactState.HANDOFF:
             waiting.append(f"- {display_name(ws, key)} ({key})")
     if not waiting:
@@ -90,10 +104,17 @@ def send_key(op: dict[str, Any]) -> str:
     return f"{op['idempotency_key']}-{digest}"
 
 
-def told(ws: Workspace) -> None:
-    """A summary left the outbox: once the last one did, the outage is over."""
-    if not any(is_summary(pending) for pending in outbox_pending(ws)):
-        ws.path(_FILE).unlink(missing_ok=True)
+def told(ws: Workspace, text: str, now: datetime) -> None:
+    """The number's own chat got the summary, so the number is back: tell whoever is an
+    administrator now, and close the outage."""
+    own = str(load_config(ws).get("connected_number", ""))
+    copies = expand(ws, [NotifyAdmins(text)], seed=f"number-back-{utc_iso(now)}")
+    outbox_add(ws, [row for row in copies if row["to"] != own], now=now)
+    over(ws)
+
+
+def over(ws: Workspace) -> None:
+    ws.path(_FILE).unlink(missing_ok=True)
 
 
 def _lang(ws: Workspace) -> Lang:

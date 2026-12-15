@@ -12,8 +12,10 @@ import pytest
 from tests.support import factories as f
 from tests.support.fakes import FakeHarness
 from tests.unit.test_runner import ANA, T0, cycle, setup
+from tn_assist.admins import Registry
 from tn_assist.apply import open_escalations
 from tn_assist.config import load_config, save_config
+from tn_assist.console import forget_contact
 from tn_assist.deliver import outbox_pending
 from tn_assist.runner import ApiError
 from tn_assist.state import ContactState, load_state
@@ -100,6 +102,31 @@ def test_the_summary_is_english_for_an_english_business(tmp_path: Path) -> None:
     cycle(cfg, api, FakeHarness(), LOST + timedelta(hours=1))
     [text] = _told(api)
     assert text.startswith("The number is working again.") and "/handback" in text
+
+
+def test_a_number_removed_from_the_administrators_meanwhile_gets_nothing(tmp_path: Path) -> None:
+    ws, cfg, api = _two_lost_answers(tmp_path)
+    registry = Registry.load(ws)
+    registry.add("5511944443333", "Nova", by="configurator", via="configurator")
+    registry.remove(f.OWNER, by="configurator")
+    _down(api, False)
+    cycle(cfg, api, FakeHarness(), LOST + timedelta(hours=1))
+    assert _told(api) == []
+    own_chat = [text for _, to, text, _ in api.sends if to == f.CONNECTED]
+    assert any("ficaram sem resposta" in text for text in own_chat)
+
+
+def test_an_erased_customer_leaves_no_trace_in_what_waits(tmp_path: Path) -> None:
+    ws, cfg, api = _two_lost_answers(tmp_path)
+    forget_contact(ws, ANA, f.OWNER, LOST)
+    left = ws.path("number-down.json").read_text() + "".join(
+        path.read_text() for path in ws.path("outbox").glob("*.json")
+    )
+    assert f.ANA not in left and "Ana Souza" not in left
+    _down(api, False)
+    cycle(cfg, api, FakeHarness(), LOST + timedelta(hours=1))
+    [text] = _told(api)
+    assert "Bruno" in text and "Ana" not in text
 
 
 @pytest.mark.parametrize("error", [ApiError(0, "network"), ApiError(503, "service_unavailable")])

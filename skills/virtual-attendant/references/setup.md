@@ -75,6 +75,8 @@ Ask whether the first answer of each chat should carry one line saying it comes 
 
 Ask whether the business has a usual time to answer a customer who was handed to a person. If so, run `tn_assist answer-time <hours>` (2 to 72; `off` removes it): the lines the helper writes itself (a hand-off the model gave no words for, and the answers to a customer who waits) add "they usually answer within N hours", once. A hand-off the model words itself does not carry it. Leave it off when the time varies.
 
+Tell the assistant which clock the business follows: `tn_assist time-zone <zone>`, such as `America/Sao_Paulo` (it answers with the time there: confirm it with the person). With it the assistant may say what day it is, the day a written deadline falls on and whether the business is open, always from the hours in the knowledge. Without it, the zone of this computer is used, and nothing when the computer runs on UTC, as most servers do. `off` keeps the date out of the answers. Then ask for the opening hours of **each** day of the week and the holidays the business opens or closes on, and write them in the knowledge: a holiday that is not there goes to a person.
+
 ## 9. First run
 
 Ask the person to write "oi" to the number from a phone that is **not** a registered administrator (a friend, a second SIM): an administrator is never treated as a customer, so their "oi" would be read as a command. Then run one cycle ([tick.md](tick.md)). In assisted mode a draft arrives in the chat of the number with itself and to the administrators. Show it and explain `/enviar`. Say that in assisted mode the customer receives nothing until someone approves, a customer who needs a person included.

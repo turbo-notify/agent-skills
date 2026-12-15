@@ -5,6 +5,7 @@
     poetry run python -m evals.attendant run --set refusal --label refusals
     poetry run python -m evals.attendant run --set offers --label offers
     poetry run python -m evals.attendant run --set guidance --label guidance
+    poetry run python -m evals.attendant run --set today --label today --repeat 3
     poetry run python -m evals.attendant report --run evals/attendant/results/<folder>
     poetry run python -m evals.attendant rescore --run evals/attendant/results/<folder>
 
@@ -24,14 +25,14 @@ from pathlib import Path
 from typing import Any, Optional
 
 from evals.attendant import cases as fixtures
-from evals.attendant import guidance, harness, offers, refusal, report
+from evals.attendant import guidance, harness, offers, refusal, report, today
 from tn_assist import __version__ as helper_version
 
 RESULTS = Path(__file__).resolve().parent / "results"
 STEP_CASE = timedelta(minutes=1)
 #: A conversation advances twelve minutes per turn: no catch-up alarm (30 min), no reply cap (6/h).
 STEP_CONVERSATION = timedelta(minutes=12)
-SETS = ("all", "no-invention", "controls", "language", "refusal", "offers", "guidance")
+SETS = ("all", "no-invention", "controls", "language", "refusal", "offers", "guidance", "today")
 
 
 def _line(path: Path, record: dict[str, Any]) -> None:
@@ -89,7 +90,14 @@ def run(args: argparse.Namespace) -> int:
     label = args.label or "run"
     out = Path(args.out) if args.out else RESULTS / f"{date.today().isoformat()}-{label}"
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("cases.jsonl", "turns.jsonl", "refusals.jsonl", "offers.jsonl", "guidance.jsonl"):
+    for name in (
+        "cases.jsonl",
+        "turns.jsonl",
+        "refusals.jsonl",
+        "offers.jsonl",
+        "guidance.jsonl",
+        "today.jsonl",
+    ):
         (out / name).write_text("", encoding="utf-8")
 
     meta = {
@@ -168,6 +176,16 @@ def run(args: argparse.Namespace) -> int:
             )
             _line(out / "guidance.jsonl", record)
             print(f"  {record['verdict']} {record['problems']}", flush=True)
+    if args.set in ("all", "today"):
+        for clock in today.SCENARIOS * args.repeat:
+            if wanted and clock.id not in wanted:
+                continue
+            print(f"today {clock.id}", flush=True)
+            record = today.run_scenario(
+                clock, shop, timeout=args.timeout, model=args.model, env=env
+            )
+            _line(out / "today.jsonl", record)
+            print(f"  {record['verdict']} {record['problems']}", flush=True)
     summary = report.write_reports(out, meta)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if report.is_green(summary) else 1
@@ -197,6 +215,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p.add_argument("--model", help="passed to claude as --model (default: the CLI's own default)")
     p.add_argument("--timeout", type=float, default=240.0, help="seconds per model call")
     p.add_argument("--attempts", type=int, default=3, help="cycles to get an answer for a message")
+    p.add_argument("--repeat", type=int, default=1, help="times each date scenario runs")
     p.add_argument("--label", help="folder name suffix under results/")
     p.add_argument("--out", help="results folder (default results/<date>-<label>)")
     p.set_defaults(func=run)

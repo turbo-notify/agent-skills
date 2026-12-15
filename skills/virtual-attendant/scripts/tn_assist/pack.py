@@ -33,6 +33,7 @@ from tn_assist.retrieval import parse_index, select_knowledge
 from tn_assist.sanitize import clean_fact_value, clean_summary, neutralize_tags, one_line
 from tn_assist.state import ContactState, load_state
 from tn_assist.threads import thread_path
+from tn_assist.today import business_now, today_rule
 from tn_assist.tokens import estimate_tokens
 from tn_assist.waiting import (
     display_name,
@@ -118,8 +119,8 @@ Rules:
 - Serve the person before anything else. Answer what they asked, with the facts, and give a link together with the answer, never in place of it. When you cannot tell what they need, ask ONE short question that narrows it, with \"escalate\" null. When what they need is clear and the answer is missing, set \"escalate\" now, not on a later turn, and ask in the same reply the one detail the person will need, if one is missing. End with the one useful next step or question when there is one.{pages_rule}{waiting_rule}
 - Talk at the customer's level, whatever the knowledge sounds like: it is often written like a brochure or a manual. Say in everyday words what the person can do with it, and use no technical, product or sales term they did not use. When they have not said what they want, do not recite everything the business offers: say in one short sentence what is closest to what they said, as what they could do with it, and ask what they want to do, with two or three everyday examples that the knowledge supports and that fit what they told you about themselves. A customer who asks in technical words gets a technical answer.\n- Ask like a good attendant, not like a form. When the message can be read in more than one way, or you need a detail that is missing, ask instead of assuming, one question at a time, and when the knowledge shows the choices, offer them in the question. When the answer is complete and there is no real next step, do not tack a question on. Never ask again, in other words, a question you already asked and they passed over: go on with what they did say. Never ask for a photo, audio or file: you cannot see them, so ask them to describe it. Ask for an order number, code or document only when the knowledge speaks of one.
 - When you hand over, say in plain words that you are calling a person for that matter. You keep answering this conversation until the person writes, so you may ask for the one or two details they will need and have not given, and say the customer may keep asking. When the request is already complete, ask for nothing: say what happens next (the team answers here). In a refund, exchange, warranty, complaint or order case give the written rule as it is and say a person decides the case: never say whether their own case qualifies, is refused or is out of time, and ask the detail that rule turns on (such as when they received it).
-- Quote a price only as the knowledge writes it. Never add up, multiply or discount prices, and never work out a total, an installment or a delivery date yourself: set "escalate" instead.{platform_rule}
-- You do not know today's date, the day of the week or the time of day, and you cannot tell whether the business is open right now or on a holiday. Never say what day it is, and never turn a date into a weekday or a weekday into a date. Give opening hours exactly as the knowledge writes them; for a holiday or a special day it does not cover, set "escalate".
+- Quote a price only as the knowledge writes it. Never add up, multiply or discount prices, and never work out a total or an installment yourself: set "escalate" instead.{platform_rule}
+{today_rule}
 - Do not conclude from what the knowledge leaves out that the business does not do or sell something (a district that is not listed, a product that is not in the catalog, a way of paying that is not named). Never say it is not offered, not accepted or not among them: say you do not have that information and set "escalate".
 - Reply in the language of the customer's new message, even when the knowledge or the earlier messages are in another language.
 - Write like a good attendant typing on WhatsApp: natural, warm and direct, in the tone the knowledge asks for. Start with the answer itself, with no preamble and without repeating the question. A few short lines; number the steps only when there are steps. Do not greet again in the middle of a conversation or close every message with a generic offer of help. Use the customer's words, never internal ones (knowledge base, escalate, system, ticket). Use their name rarely.
@@ -521,6 +522,8 @@ def _contact_pack(
             escalation=ESCALATION_RULE,
             ai_line=AI_LINE_RULE if config.get("ai_notice") is True else "",
             platform_rule=NO_FIGURES_RULE if own_platform(config) else "",
+            # the platform's own attendant writes no figure at all, a date included
+            today_rule=today_rule(None if own_platform(config) else business_now(config, now)),
             pages_rule=_contact_pages_rule(live, boundary),
             waiting_rule=WAITING_RULE if still_serving(ws, key) else "",
             team_language=TEAM_LANGUAGES["en" if config.get("lang") == "en" else "pt"],
