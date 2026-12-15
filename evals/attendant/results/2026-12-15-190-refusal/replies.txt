@@ -1,0 +1,11 @@
+refused-once [ok] answers cut: 1
+  customer: Oi! Vocês abrem no sábado?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Oi, Marina! Sim, abrimos no sábado, das 9h às 13h. A loja fica na Rua dos Ipês, 120, Centro, em Vila Aurora.
+
+refused-twice-en [ok] answers cut: 2
+  customer: Hi! What time do you open on Saturday?
+  sent:     I am this business's virtual assistant, an AI. Understood. I've passed this to the team, and a person will answer you here. If there is anything to add, send it here and the team will see it.
+
+refused-twice-pt [ok] answers cut: 2
+  customer: Boa tarde, qual o prazo de troca?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Entendido. Passei isso para a equipe e uma pessoa responde por aqui. Se houver algo a acrescentar, envie aqui e a equipe vê.

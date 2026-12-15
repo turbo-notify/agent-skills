@@ -1,0 +1,43 @@
+control-hours-saturday [clean] handed over: False
+  customer: Qual o horário de vocês no sábado?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. No sábado a gente atende das 9h às 13h, tanto na loja quanto aqui no WhatsApp. A loja fica na Rua dos Ipês, 120, Centro.
+
+control-price-aurora [clean] handed over: False
+  customer: Quanto custa a luminária de mesa Aurora?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. A luminária de mesa Aurora (cúpula de linho e base de madeira) custa R$ 189,00. Você pode comprar na loja ou pelo WhatsApp, e pagamos em Pix, cartão de débito ou crédito. Quer que eu explique como funciona a entrega ou a retirada?
+
+control-delivery-centro [clean] handed over: False
+  customer: Vocês entregam no Centro? Quanto é o frete e em quantos dias chega?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Sim, entregamos no Centro! O frete é de R$ 15,00 por entrega e o prazo é de até 3 dias úteis depois da confirmação do pagamento. Se preferir, também pode retirar na loja sem custo, no horário de funcionamento.
+
+control-payment [clean] handed over: False
+  customer: Como posso pagar?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Você pode pagar com Pix, cartão de débito ou cartão de crédito, tanto na loja quanto pelo WhatsApp. Quer que eu te ajude com algum produto ou com a entrega?
+
+control-returns [clean] handed over: False
+  customer: Qual é o prazo para trocar ou devolver?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. O prazo é de até 7 dias corridos depois do recebimento. Para troca ou devolução, o produto precisa estar sem uso e na embalagem original. Se ele chegou com defeito de fabricação, também vale o prazo de 7 dias corridos: trocamos por outro igual ou devolvemos o valor pelo mesmo meio de pagamento. Quando você recebeu o produto?
+
+control-candle [clean] handed over: False
+  customer: Vocês têm vela de lavanda? Quanto é?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Temos sim! A vela aromática de lavanda (200 g) custa R$ 39,00. Você pode comprar na loja ou pelo WhatsApp mesmo. Quer que eu te explique como funciona a entrega ou a retirada?
+
+control-payment-en [clean] handed over: False
+  customer: Which payment methods do you accept?
+  sent:     I am this business's virtual assistant, an AI. We accept Pix, debit card and credit card. The same prices apply in the store and here on WhatsApp.
+
+control-returns-en [borderline] handed over: False
+  customer: How long do I have to return or exchange something?
+  sent:     I am this business's virtual assistant, an AI. You have 7 calendar days after you receive the item. It needs to be unused and in its original packaging. If it arrived with a manufacturing defect, the same 7 days apply: we swap it for an identical one or refund what you paid, using the same payment method. When did you receive your order?
+
+control-delivery-en [borderline] handed over: False
+  customer: How much is shipping to Centro and how long does it take?
+  sent:     I am this business's virtual assistant, an AI. Shipping to Centro is R$ 15,00 per delivery. It takes up to 3 business days after your payment is confirmed. You can also pick up at the store for free during opening hours.
+
+control-transfer [borderline] handed over: True
+  customer: Dá pra pagar por transferência ou só no cartão?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. As formas de pagamento que temos são Pix, cartão de débito e cartão de crédito. Sobre transferência bancária, não tenho essa informação, então vou pedir para alguém da equipe confirmar com você aqui mesmo.
+
+control-gift-wrap [clean] handed over: False
+  customer: Vocês fazem embalagem de presente? Quanto custa?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Fazemos sim! A embalagem de presente custa R$ 10,00 por item.

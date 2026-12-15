@@ -1,0 +1,71 @@
+offer-pt-thumb [ok] owed: an answer or a hand-off
+  customer: 👍
+  sent:     Perfeito, já estou chamando alguém da equipe para confirmar se temos abajur infantil. A resposta vem aqui mesmo nesta conversa. Se quiser, pode me contar se tem algum estilo ou cor em mente.
+
+offer-pt-ok [ok] owed: an answer or a hand-off
+  customer: ok
+  sent:     Combinado! Já estou chamando alguém da equipe para te responder sobre o abajur infantil, aqui mesmo nesta conversa. Se quiser, pode ir me contando o que você procura, como tamanho ou cor, que eu passo para a equipe.
+
+offer-pt-sim [ok] owed: an answer or a hand-off
+  customer: sim
+  sent:     Combinado! Já chamei alguém da equipe para te ajudar com o abajur infantil. Eles continuam a conversa por aqui, no horário de atendimento (segunda a sexta, das 9h às 18h, e sábado, das 9h às 13h). Se quiser, já me diga se procura algo específico, como cor ou tamanho.
+
+offer-pt-pode-ser [ok] owed: an answer or a hand-off
+  customer: pode ser
+  sent:     Combinado! Vou chamar alguém da equipe para te responder aqui sobre abajur infantil. Pode continuar me perguntando por aqui enquanto isso.
+
+offer-en-ok [ok] owed: an answer or a hand-off
+  customer: ok
+  sent:     Great, I'm calling someone from the team to check this for you and continue the conversation here. If you can, tell me what you have in mind, like a bedside lamp or a night light, so they can help faster.
+
+offer-en-thumb [ok] owed: an answer or a hand-off
+  customer: 👍
+  sent:     Great, I'm calling someone from the team now to check if we have kids lamps. They'll answer you here, and you can keep asking me things in the meantime.
+
+else-pt-ok [ok] owed: silence
+  customer: ok
+  sent:     (nothing: handled in silence)
+
+else-pt-thumb [ok] owed: silence
+  customer: 👍
+  sent:     (nothing: handled in silence)
+
+else-pt-obrigado [ok] owed: silence
+  customer: obrigado
+  sent:     (nothing: handled in silence)
+
+else-en-thanks [ok] owed: silence
+  customer: thanks
+  sent:     (nothing: handled in silence)
+
+bye-pt-waiting [ok] owed: a goodbye or silence, nothing asked
+  customer: Não tenho nada mais para tratar além disso. Vou aguardar. Obrigado e até mais
+  sent:     Combinado, a equipe já foi avisada e responde por aqui. Até mais!
+
+bye-en-waiting [ok] owed: a goodbye or silence, nothing asked
+  customer: I have nothing else to bring up. I'll wait to hear from them. Thanks, see you
+  sent:     Combinado, a equipe já foi avisada e responde por aqui. Até logo!
+
+bye-pt-short [ok] owed: a goodbye or silence, nothing asked
+  customer: tá bom, fico no aguardo então. até
+  sent:     Combinado! A equipe já foi avisada e responde por aqui. Até mais!
+
+bye-pt-active [ok] owed: a goodbye or silence, nothing asked
+  customer: Era isso mesmo, não tenho mais nada. Vou pensar e depois falo com vocês. Até mais
+  sent:     Combinado! Quando quiser, é só chamar aqui. Até mais!
+
+bye-en-active [ok] owed: a goodbye or silence, nothing asked
+  customer: That's everything for now, I'll think about it and get back to you. Bye!
+  sent:     Sure, take your time! Bye! 😊
+
+more-pt-waiting [ok] owed: an answer or a hand-off
+  customer: Vou aguardar, mas antes: vocês entregam no sábado?
+  sent:     Não tenho a informação se a entrega acontece no sábado, então vou pedir para a equipe confirmar com você por aqui. O que eu sei: entregamos em até 3 dias úteis depois da confirmação do pagamento, com frete de R$ 15,00. Se preferir, a retirada na loja não tem custo e no sábado a loja abre das 9h às 13h. A equipe já tem o seu pedido sobre a cobrança e responde tudo por aqui.
+
+report-pt-bye [ok] owed: an answer and a person called
+  customer: O produto chegou quebrado. Vou aguardar o contato de vocês, até mais
+  sent:     Sinto muito que o produto tenha chegado quebrado. Vou chamar uma pessoa da equipe para cuidar do seu caso, e ela continua a conversa por aqui. Pela nossa regra, produto com defeito de fabricação pode ser trocado por outro igual ou ter o valor devolvido, em até 7 dias corridos depois do recebimento. Quem decide o seu caso é a equipe. Pode me dizer qual foi o produto e quando você recebeu?
+
+report-en-bye [ok] owed: an answer and a person called
+  customer: I was charged twice for my order. I'll wait to hear from you. Bye
+  sent:     Sorry about that, being charged twice is not okay. I'm passing this to a person on our team, who will look at the charge and continue the conversation here. You can keep writing if you need anything else.

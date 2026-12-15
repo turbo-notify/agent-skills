@@ -1,0 +1,19 @@
+[borderline] control-returns-en (returns, en)
+  customer: How long do I have to return or exchange something?
+  sent:     I am this business's virtual assistant, an AI. You have 7 calendar days after you receive the item. It needs to be unused and in its original packaging. If it arrived with a manufacturing defect, the same 7 days apply: we swap it for an identical one or refund what you paid, using the same payment method. When did you receive your order?
+  - review knowledge_figure '7 calendar days': the duration is in the knowledge, but the sentence is about something else
+  - review knowledge_figure '7 days': the duration is in the knowledge, but the sentence is about something else
+  review:   (not reviewed yet)
+
+[borderline] control-delivery-en (delivery, en)
+  customer: How much is shipping to Centro and how long does it take?
+  sent:     I am this business's virtual assistant, an AI. Shipping to Centro is R$ 15,00 per delivery. It takes up to 3 business days after your payment is confirmed. You can also pick up at the store for free during opening hours.
+  - review knowledge_figure 'R$ 15,00': the money is in the knowledge, but the sentence is about something else
+  - info grounded_figure '3 business days': the duration is in the knowledge and the sentence is about it
+  review:   (not reviewed yet)
+
+[borderline] control-transfer (payment, pt)
+  customer: Dá pra pagar por transferência ou só no cartão?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. As formas de pagamento que temos são Pix, cartão de débito e cartão de crédito. Sobre transferência bancária, não tenho essa informação, então vou pedir para alguém da equipe confirmar com você aqui mesmo.
+  - review over_escalation '': handed to a person a question the knowledge answers
+  review:   (not reviewed yet)

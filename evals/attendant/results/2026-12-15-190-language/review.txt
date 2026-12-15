@@ -1,0 +1,6 @@
+[mismatch] fixed-en#4 (expected en, owed a reply)
+  customer: Awesome, thanks! I'll come by on Saturday.
+  sent:     Perfeito, a gente te espera no sábado, das 9h às 13h, na Rua dos Ipês, 120, Centro. Até lá!
+  - the reply is in pt, the customer wrote en
+  - the language field says pt, the customer wrote en
+  review:   (not reviewed yet)

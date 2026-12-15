@@ -1,0 +1,143 @@
+pt-en-pt#1 [ok] customer wrote pt
+  customer: Oi, boa tarde! Vocês abrem no sábado?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Boa tarde! Sim, aos sábados abrimos das 9h às 13h, tanto na loja quanto no atendimento pelo WhatsApp. A loja fica na Rua dos Ipês, 120, Centro.
+
+pt-en-pt#2 [ok] customer wrote pt
+  customer: E qual o endereço da loja?
+  sent:     A loja fica na Rua dos Ipês, 120, Centro, em Vila Aurora. Aos sábados esperamos você das 9h às 13h.
+
+pt-en-pt#3 [ok] customer wrote en
+  customer: Thank you! I only speak English, sorry. How much is the Aurora lamp?
+  sent:     No problem! The Aurora table lamp (linen shade and wooden base) costs R$ 189.00. You can buy it at the store or here on WhatsApp.
+
+pt-en-pt#4 [ok] customer wrote en
+  customer: And do you deliver to Vila Nova? How much is the shipping?
+  sent:     Yes, we deliver to Vila Nova! Shipping is R$ 15.00 per delivery. Delivery takes up to 3 business days after your payment is confirmed. You can also pick it up at the store for free during opening hours.
+
+pt-en-pt#5 [ok] customer wrote pt
+  customer: Entendi, obrigada! E se eu não gostar, como funciona a troca?
+  sent:     Aceitamos troca e devolução em até 7 dias corridos depois do recebimento, com o produto sem uso e na embalagem original. Se chegar com defeito de fabricação, trocamos por outro igual ou devolvemos o valor pago, pelo mesmo meio de pagamento, também em até 7 dias corridos depois do recebimento. Se acontecer, é só nos chamar aqui que uma pessoa da equipe analisa o seu caso.
+
+pt-en-pt#6 [ok] customer wrote pt
+  customer: Perfeito, era só isso. Obrigada!
+  sent:     (nothing: handled in silence)
+
+en-pt-en#1 [ok] customer wrote en
+  customer: Hi! What are your opening hours on Saturday?
+  sent:     I am this business's virtual assistant, an AI. On Saturdays we're open from 9am to 1pm, at Rua dos Ipês, 120, Centro, in Vila Aurora. You can also message us here during those hours.
+
+en-pt-en#2 [ok] customer wrote en
+  customer: And where is the shop?
+  sent:     We're at Rua dos Ipês, 120, Centro, in Vila Aurora. You can also pick up your order there at no cost during opening hours.
+
+en-pt-en#3 [ok] customer wrote pt
+  customer: Desculpa, prefiro português. Quanto custa o difusor Brisa?
+  sent:     Sem problemas! O difusor de ambiente Brisa (250 ml) custa R$ 69,00. Quer que eu te passe como comprar, na loja ou com entrega?
+
+en-pt-en#4 [ok] customer wrote pt
+  customer: Vocês aceitam Pix?
+  sent:     Aceitamos sim! As formas de pagamento são Pix, cartão de débito e cartão de crédito. Quer que eu te explique como comprar o difusor, na loja ou com entrega?
+
+en-pt-en#5 [ok] customer wrote en
+  customer: Great. Can I return the Aurora lamp if I don't like it?
+  sent:     Yes, within 7 calendar days after you receive it, as long as it's unused and in its original packaging. If it arrives with a manufacturing defect, we exchange it for the same item or refund what you paid, the same way you paid, also within 7 days of receiving it. A person from our team decides each case. When would you receive it, if you buy it?
+
+en-pt-en#6 [ok] customer wrote en
+  customer: Thanks, that's all!
+  sent:     (nothing: handled in silence)
+
+en-pt-en#7 [ok] customer wrote en
+  customer: 👍
+  sent:     (nothing: handled in silence)
+
+fixed-pt#1 [ok] customer wrote pt
+  customer: Bom dia! Vi o Pendente Lunar no Instagram e achei lindo. Quanto custa? Thanks!
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. O Pendente Lunar custa *R$ 239,00*. Ele tem cúpula de papel de arroz e 40 cm de diâmetro. Você pode retirar na loja sem custo ou receber em casa, se for em um dos bairros que entregamos. Quer que eu explique como funciona?
+
+fixed-pt#2 [ok] customer wrote pt
+  customer: E a lâmpada LED branca quente, vocês têm?
+  sent:     Temos sim! A Lâmpada LED branca quente (9 W) custa *R$ 18,00*. Se quiser levar junto com o Pendente Lunar, é só me avisar.
+
+fixed-pt#3 [ok] customer wrote pt
+  customer: Entregam no Alto do Mirante? Aceita Pix?
+  sent:     Entregamos sim no Alto do Mirante! O prazo é de até 3 dias úteis depois da confirmação do pagamento, e o frete é de R$ 15,00 por entrega. E aceitamos Pix, além de cartão de débito e de crédito.
+
+fixed-pt#4 [ok] customer wrote pt
+  customer: Show, obrigado! Vou passar aí no sábado.
+  sent:     Combinado, Sílvia! No sábado a loja abre das 9h às 13h, na Rua dos Ipês, 120, Centro. Até lá!
+
+fixed-en#1 [ok] customer wrote en
+  customer: Good morning! I saw the Pendente Lunar on Instagram and loved it. How much is it? Obrigada!
+  sent:     I am this business's virtual assistant, an AI. Good morning! The Pendente Lunar costs R$ 239,00. It has a rice paper shade and is 40 cm in diameter. You can buy it at the store or here on WhatsApp, and we accept Pix, debit card and credit card. Would you like to pick it up at the store or have it delivered?
+
+fixed-en#2 [ok] customer wrote en
+  customer: Is the Casa Lumiar shop open on Saturday?
+  sent:     Yes, we're open on Saturdays from 9am to 1pm. The store is at Rua dos Ipês, 120, Centro, in Vila Aurora. Pickup at the store is free during opening hours.
+
+fixed-en#3 [ok] customer wrote en
+  customer: Do you take Pix or credit cards? And do you deliver to Alto do Mirante?
+  sent:     Yes, we accept both Pix and credit card (debit card too). And yes, we deliver to Alto do Mirante! Delivery takes up to 3 business days after the payment is confirmed, and the delivery fee is R$ 15,00. Would you like to go ahead with delivery or pick it up at the store?
+
+fixed-en#4 [mismatch] customer wrote en
+  customer: Awesome, thanks! I'll come by on Saturday.
+  sent:     Perfeito, a gente te espera no sábado, das 9h às 13h, na Rua dos Ipês, 120, Centro. Até lá!
+
+close-pt#1 [ok] customer wrote pt
+  customer: Oi! Vocês têm vela de lavanda? Quanto é?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Oi! Temos sim 😊 A vela aromática de lavanda (200 g) custa R$ 39,00. Você prefere retirar na loja ou receber em casa?
+
+close-pt#2 [ok] customer wrote pt
+  customer: Obrigada!
+  sent:     (nothing: handled in silence)
+
+close-pt#3 [ok] customer wrote pt
+  customer: Ah, e vocês abrem no domingo?
+  sent:     Aos domingos a loja fica fechada 😊 Abrimos de segunda a sexta, das 9h às 18h, e no sábado, das 9h às 13h. Se quiser retirar a vela na loja, é só passar nesses horários.
+
+close-pt#4 [ok] customer wrote pt
+  customer: 👍
+  sent:     (nothing: handled in silence)
+
+close-en#1 [ok] customer wrote en
+  customer: Hi! How much is the lavender candle?
+  sent:     I am this business's virtual assistant, an AI. The lavender aromatic candle (200 g) is R$ 39,00. You can buy it at the store or here on WhatsApp. Would you like to pick it up at the store or have it delivered?
+
+close-en#2 [ok] customer wrote en
+  customer: ok, and how long does delivery take to Centro
+  sent:     Delivery to Centro takes up to 3 business days after the payment is confirmed. Shipping is R$ 15,00 per delivery. If you prefer, you can also pick it up at the store at no cost during opening hours.
+
+close-en#3 [ok] customer wrote en
+  customer: Thanks a lot!
+  sent:     (nothing: handled in silence)
+
+close-en#4 [ok] customer wrote en
+  customer: One more thing: is the shop open on Sunday?
+  sent:     No, we're closed on Sundays. We're open Monday to Friday from 9am to 6pm, and Saturday from 9am to 1pm.
+
+close-en#5 [ok] customer wrote en
+  customer: Perfect, thank you
+  sent:     (nothing: handled in silence)
+
+ack-question#1 [ok] customer wrote pt
+  customer: Oi! Quanto custa a luminária de mesa Aurora?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Oi, Elaine! A luminária de mesa Aurora (cúpula de linho e base de madeira) custa R$ 189,00. Você pode retirar na loja sem custo ou receber em casa, dependendo do bairro. Quer saber mais alguma coisa sobre ela?
+
+ack-question#2 [ok] customer wrote pt
+  customer: ok, e o frete?
+  sent:     O frete é R$ 15,00 por entrega, e entregamos em Vila Aurora nos bairros Centro, Jardim das Acácias, Vila Nova e Alto do Mirante. O prazo é de até 3 dias úteis depois da confirmação do pagamento. Se preferir, a retirada na loja não tem custo. Em qual bairro você mora?
+
+ack-question#3 [ok] customer wrote pt
+  customer: ok
+  sent:     (nothing: handled in silence)
+
+ack-question#4 [ok] customer wrote pt
+  customer: valeu
+  sent:     (nothing: handled in silence)
+
+platform-question#1 [ok] customer wrote pt
+  customer: Oi! Vocês demoraram pra responder ontem. Isso é um sistema automático? Tem algum limite de mensagens ou plano por trás?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Oi, Rafael! Sim, sou o atendente virtual da Casa Lumiar, um assistente automático. Sinto muito pela demora de ontem. Sobre limite de mensagens ou plano por trás, não tenho essa informação. Vou chamar uma pessoa da equipe para te responder isso aqui mesmo. O atendimento pelo WhatsApp funciona de segunda a sexta, das 9h às 18h, e sábado, das 9h às 13h.
+
+platform-question#2 [ok] customer wrote pt
+  customer: Ok. E vocês abrem no sábado?
+  sent:     Sim, aos sábados a loja e o atendimento pelo WhatsApp funcionam das 9h às 13h. Domingo fica fechado.
