@@ -254,6 +254,10 @@ Action = Union[Reply, Draft, NotifyAdmins, NotifySelfChat, Say, Silent, ErrandSe
 Guard = Callable[[Action], Action]
 
 
+#: What a corrected answer to a customer may change: how it is said, never what is done.
+_REWORDED = frozenset({"reply", "language"})
+
+
 def _extract_json(raw: str) -> Any:
     text = raw.strip()
     fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
@@ -267,24 +271,28 @@ def _extract_json(raw: str) -> Any:
     try:
         return json.loads(text)
     except json.JSONDecodeError as error:
-        corrected = _last_object(text)
-        if corrected is None:
-            raise InvalidDecision("it was not valid JSON") from error
-        return corrected
+        raise InvalidDecision("it was not valid JSON") from error
 
 
-def _last_object(text: str) -> Any:
-    """The last of several whole objects: a model that notices a slip writes its answer again
-    ("wait, they wrote in English") and means the second one. ``None`` unless the text ends with
-    a whole object, so an answer that was cut is still refused."""
+def _corrected_reply(raw: str) -> Any:
+    """The second of two answers to a customer, when only the wording of the reply changed.
+
+    A model that notices a slip writes its answer again ("wait, they wrote in English"). The first
+    answer still decides everything else: if the two differ in who is called, what is remembered
+    or the state of the conversation, ``None``, and the turn is asked again. ``None`` too unless
+    the output starts and ends with a whole object.
+    """
     decoder = json.JSONDecoder()
-    found, position = None, 0
-    while (start := text.find("{", position)) != -1:
-        try:
-            found, position = decoder.raw_decode(text, start)
-        except json.JSONDecodeError:
-            return None
-    return found if position == len(text) else None
+    text = raw.strip()
+    try:
+        first, end = decoder.raw_decode(text)
+        second, stop = decoder.raw_decode(text, text.index("{", end))
+    except ValueError:  # no second object, or one that was cut
+        return None
+    if stop != len(text) or not isinstance(first, dict):
+        return None
+    same = {k: v for k, v in first.items() if k not in _REWORDED}
+    return second if same == {k: v for k, v in second.items() if k not in _REWORDED} else None
 
 
 def _text(value: Any, name: str, limit: int) -> str | None:
@@ -369,7 +377,9 @@ def _proposed_notes(value: Any) -> tuple[Remember, ...]:
 
 
 def parse_decision(role: Role, raw: str) -> Decision:
-    data = _extract_json(raw)
+    data = _corrected_reply(raw) if role == "contact" else None
+    if data is None:
+        data = _extract_json(raw)
     if not isinstance(data, dict):
         raise InvalidDecision("it was not a single JSON object")
     allowed = _CONTACT_KEYS if role == "contact" else _CONSOLE_KEYS

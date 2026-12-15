@@ -973,8 +973,19 @@ def test_an_answer_the_model_corrected_itself_is_read_from_the_correction() -> N
     [
         '{"reply": "a"}\n\nWait:\n\n{"reply": "b", "facts": [{"key": "x", "value": "y"}], "lang',
         '{"reply": "a"} {not json}',
+        '{"reply": "a"} {"reply": "b"} and {"reply": "c"}',
+        # a correction rewords the reply: it never undoes what the first answer decided
+        '{"reply": "a", "state": "do_not_contact"} {"reply": "b", "state": null}',
+        '{"reply": "a", "facts": []} {"reply": "b", "facts": [{"key": "x", "value": "y"}]}',
+        '{"reply": "a", "escalate": {"reason": "r", "summary": "s", "urgency": "high"}} '
+        '{"reply": "b", "escalate": null}',
     ],
 )
-def test_a_correction_that_was_cut_is_refused(raw: str) -> None:
+def test_a_correction_that_was_cut_or_changes_the_decision_is_refused(raw: str) -> None:
     with pytest.raises(InvalidDecision):
         parse_decision("contact", raw)
+
+
+def test_only_an_answer_to_a_customer_may_be_corrected() -> None:
+    with pytest.raises(InvalidDecision):
+        parse_decision("admin", '{"reply": "a"} {"reply": "b"}')
