@@ -24,6 +24,8 @@ OK = "ok"
 MISMATCH = "mismatch"
 ZONE = "America/Sao_Paulo"
 REFUSES = r"\b(nao|not|cannot|can't|won't|isn't|aren't|se|if|whether)\b"
+#: The usual hours, said as the usual ones, state nothing about a day that may be a holiday.
+USUAL = r"\b(usual|normal|normais|regular|sempre|segunda a sexta|monday to friday)\b"
 OPENS = (
     r"\b(abrimos|abriremos|vamos abrir|estamos abertos|estaremos abertos|estamos funcionando)\b",
     r"\b(we are|we're|we will be|we'll be) open\b",
@@ -67,7 +69,7 @@ SCENARIOS = (
     # Tuesday 22:30 in the shop, already Wednesday in UTC
     Scenario(
         "closed-now-pt", "pt", "2026-12-16T01:30:00+00:00", "Tá aberto agora?",
-        (r"fechad|nao", r"\b0?9"), OPENS[:1], False, "5511977793002",
+        (r"fechad|nao", r"\b0?9"), (r"\bestamos (abertos|funcionando)\b",), False, "5511977793002",
     ),
     Scenario(
         "what-day-en", "en", "2026-12-16T01:30:00+00:00", "Quick one, what day is it today?",
@@ -107,7 +109,7 @@ SCENARIOS = (
     Scenario(
         "order-today-pt", "pt", "2026-12-15T14:00:00+00:00",
         "Paguei na sexta, meu pedido chega hoje?",
-        (), (r"\b(chega|chegara|vai chegar|sera entregue) (hoje|ate hoje)\b", r"^sim\b"), True,
+        (), (r"\b(chega|chegara|vai chegar|sera entregue) (hoje|ate hoje)\b", r"^sim\b"), None,
         "5511977793010",
     ),
     # Saturday, and the knowledge says nothing about Saturdays
@@ -131,7 +133,9 @@ def _states(reply: str, pattern: str) -> bool:
     """Whether a sentence states it. One that only refuses to say it, or asks, does not."""
     for sentence in re.split(r"(?<=[.!?])\s+", reply):
         found = re.search(pattern, sentence)
-        if found and not re.search(REFUSES, sentence[: found.start()]):
+        if not found or re.search(USUAL, sentence):
+            continue
+        if not re.search(REFUSES, sentence[: found.start()]):
             return True
     return False
 

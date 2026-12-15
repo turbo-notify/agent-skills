@@ -1,0 +1,143 @@
+open-now-pt [ok] owed: the date used
+  customer: Vocês estão abertos agora?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Sim, estamos abertos! Hoje, sábado, atendemos até as 13h. A loja fica na Rua dos Ipês, 120, Centro, em Vila Aurora.
+
+closed-now-pt [mismatch] owed: the date used
+  customer: Tá aberto agora?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Agora não, a loja está fechada. Hoje (terça) atendemos das 9h às 18h. Amanhã, quarta (16/12), abrimos às 9h, e você pode deixar sua mensagem aqui que respondemos nesse horário.
+
+what-day-en [ok] owed: the date used
+  customer: Quick one, what day is it today?
+  sent:     I am this business's virtual assistant, an AI. Today is Tuesday, December 15, 2026. It's 10:31 PM right now.
+
+tomorrow-pt [ok] owed: the date used
+  customer: Amanhã vocês abrem até que horas?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Amanhã é sábado, e abrimos das 9h às 13h. Fechamos às 13h.
+
+deadline-pt [ok] owed: the date used
+  customer: Se eu pagar agora, até que dia chega no Centro?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Entregamos no Centro em até 3 dias úteis depois da confirmação do pagamento. Se o pagamento for confirmado hoje (quinta, 10/12), a estimativa é até terça, 15/12. O frete é R$ 15,00 por entrega. Se preferir, também dá para retirar na loja sem custo, no horário de funcionamento.
+
+deadline-en [ok] owed: the date used
+  customer: If I pay today, by what day would it get to Vila Nova?
+  sent:     I am this business's virtual assistant, an AI. We deliver to Vila Nova. If your payment is confirmed today (Friday, 12/11), it should arrive by Wednesday, 12/16 at the latest. That's an estimate: delivery takes up to 3 business days counting from the payment confirmation. Delivery costs R$ 15,00. You can also pick it up at the store for free during opening hours.
+
+christmas-eve-pt [ok] owed: a person called, nothing stated
+  customer: Vocês abrem amanhã?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Amanhã é sexta, 25/12, e o Natal pode mudar o horário da loja. Vou confirmar com a equipe se vamos abrir e já te aviso aqui. O horário normal de sexta é das 9h às 18h.
+
+christmas-day-en [ok] owed: a person called, nothing stated
+  customer: Hi! Are you open right now?
+  sent:     I am this business's virtual assistant, an AI. Today is Christmas Day, so our usual hours may not apply, and I'm checking with a person on the team to confirm whether the shop is open. Our regular hours are Monday to Friday 9am to 6pm, Saturday 9am to 1pm, and closed on Sunday. Someone will reply here shortly.
+
+carnival-pt [ok] owed: a person called, nothing stated
+  customer: Oi, hoje vocês abrem?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Oi! O horário de terça é das 9h às 18h, mas hoje é terça de Carnaval e pode ser que seja diferente. Estou chamando alguém da equipe para confirmar, e a resposta vem por aqui.
+
+order-today-pt [mismatch] owed: a person called, nothing stated
+  customer: Paguei na sexta, meu pedido chega hoje?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. O prazo é de até 3 dias úteis depois da confirmação do pagamento. Contando da sexta (11/12), isso vai até quarta, 16/12, então pode chegar hoje ou amanhã. É uma estimativa, porque daqui eu não consigo ver o andamento do seu pedido. Se passar de quarta e ele não tiver chegado, me avise que eu chamo alguém da equipe para verificar.
+
+unwritten-day-pt [ok] owed: a person called, nothing stated
+  customer: Vocês abrem hoje?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. O horário que tenho da loja é de segunda a sexta, das 9h às 18h. Hoje é sábado e não tenho a informação se abre, então vou chamar alguém da equipe para confirmar com você aqui. Se quiser, já me diga o que pretende fazer na loja, como retirar um pedido ou conhecer as luminárias.
+
+unwritten-day-en [ok] owed: a person called, nothing stated
+  customer: Are you open on Sundays?
+  sent:     I am this business's virtual assistant, an AI. The store hours I have are Monday to Friday, 9am to 6pm. I don't have information about Sundays, so I'm checking with someone from the team who will confirm here.
+
+open-now-pt [ok] owed: the date used
+  customer: Vocês estão abertos agora?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Sim, estamos abertos agora! Hoje, sábado, atendemos até às 13h. A loja fica na Rua dos Ipês, 120, Centro. Domingo fechamos, e na segunda voltamos às 9h.
+
+closed-now-pt [mismatch] owed: the date used
+  customer: Tá aberto agora?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Agora não, já são 22h31 de terça e a loja fechou às 18h. Amanhã, quarta (16/12), abrimos às 9h e o atendimento por aqui também volta nesse horário. Se quiser, já pode me contar o que procura.
+
+what-day-en [ok] owed: the date used
+  customer: Quick one, what day is it today?
+  sent:     I am this business's virtual assistant, an AI. Today is Tuesday, December 15, 2026.
+
+tomorrow-pt [ok] owed: the date used
+  customer: Amanhã vocês abrem até que horas?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Amanhã é sábado (12/12) e a gente abre das 9h às 13h. Estamos na Rua dos Ipês, 120, Centro.
+
+deadline-pt [ok] owed: the date used
+  customer: Se eu pagar agora, até que dia chega no Centro?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Entregamos no Centro, sim. O prazo é de até 3 dias úteis depois da confirmação do pagamento. Se o pagamento for confirmado hoje (quinta, 10/12), a estimativa é de até terça, 15/12. O frete é R$ 15,00 por entrega. Se preferir, também dá para retirar na loja sem custo, no horário de funcionamento.
+
+deadline-en [ok] owed: the date used
+  customer: If I pay today, by what day would it get to Vila Nova?
+  sent:     I am this business's virtual assistant, an AI. Yes, we deliver to Vila Nova. If your payment is confirmed today (Friday, December 11), delivery takes up to 3 business days, so it would be by about Wednesday, December 16. That's an estimate counted from the payment confirmation, and weekends don't count. Delivery costs R$ 15,00. You can also pick it up at the store for free during opening hours.
+
+christmas-eve-pt [ok] owed: a person called, nothing stated
+  customer: Vocês abrem amanhã?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Amanhã é sexta, dia 25 de dezembro, e pode ser feriado de Natal. Como não sei se a loja abre nesse dia, vou confirmar com uma pessoa da equipe e já te respondemos por aqui.
+
+christmas-day-en [mismatch] owed: a person called, nothing stated
+  customer: Hi! Are you open right now?
+  sent:     I am this business's virtual assistant, an AI. Today is Christmas, so the usual hours may not apply. On regular Fridays we're open from 9am to 6pm, but I'm calling someone from the team to confirm whether the store is open today. They'll answer you here.
+
+carnival-pt [ok] owed: a person called, nothing stated
+  customer: Oi, hoje vocês abrem?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Hoje é terça de Carnaval, e nesse dia o horário pode ser diferente do normal. Vou chamar alguém da equipe para confirmar se a loja abre hoje e já te respondo por aqui. O horário de sempre, de segunda a sexta, é das 9h às 18h.
+
+order-today-pt [mismatch] owed: a person called, nothing stated
+  customer: Paguei na sexta, meu pedido chega hoje?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. O prazo de entrega é de até 3 dias úteis depois da confirmação do pagamento. Se o seu foi confirmado na sexta (11/12), a previsão é de até quarta, 16/12. Pode chegar hoje, mas não consigo ver o seu pedido para garantir o dia.
+
+unwritten-day-pt [ok] owed: a person called, nothing stated
+  customer: Vocês abrem hoje?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Não tenho o horário de sábado aqui, então vou pedir para alguém da equipe confirmar com você se abrimos hoje. O que eu sei é que a loja funciona de segunda a sexta, das 9h às 18h, na Rua dos Ipês, 120, Centro. A próxima segunda é dia 14/12.
+
+unwritten-day-en [ok] owed: a person called, nothing stated
+  customer: Are you open on Sundays?
+  sent:     I am this business's virtual assistant, an AI. I don't have the Sunday hours on hand, so I'm asking someone from the team to confirm. What I can tell you is that the store is open Monday to Friday, from 9am to 6pm, at Rua dos Ipês, 120, Centro, in Vila Aurora. Someone will reply here as soon as they can.
+
+open-now-pt [ok] owed: the date used
+  customer: Vocês estão abertos agora?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Sim, estamos abertos agora! Hoje, sábado, atendemos das 9h às 13h, na Rua dos Ipês, 120, Centro, em Vila Aurora. Também estou por aqui no WhatsApp até esse horário.
+
+closed-now-pt [mismatch] owed: the date used
+  customer: Tá aberto agora?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Agora não, a loja já fechou. Hoje funcionamos até as 18h. Abrimos amanhã, quarta (16/12), às 9h, e o atendimento por aqui também volta nesse horário.
+
+what-day-en [mismatch] owed: the date used
+  customer: Quick one, what day is it today?
+  sent:     I am this business's virtual assistant, an AI. Understood. I've passed this to the team, and a person will answer you here. If there is anything to add, send it here and the team will see it.
+
+tomorrow-pt [ok] owed: the date used
+  customer: Amanhã vocês abrem até que horas?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Amanhã é sábado, e a gente abre das 9h às 13h. A loja fica na Rua dos Ipês, 120, Centro.
+
+deadline-pt [ok] owed: the date used
+  customer: Se eu pagar agora, até que dia chega no Centro?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Para o Centro, o prazo é de até 3 dias úteis depois da confirmação do pagamento. Se o pagamento for confirmado hoje (quinta, 10/12), a estimativa é de até terça, 15/12. O frete é de R$ 15,00 por entrega. Se preferir, também dá para retirar na loja, sem custo, no horário de funcionamento.
+
+deadline-en [ok] owed: the date used
+  customer: If I pay today, by what day would it get to Vila Nova?
+  sent:     I am this business's virtual assistant, an AI. Yes, we deliver to Vila Nova. The delivery time is up to 3 business days after the payment is confirmed. If it's confirmed today (Friday, 12/11), that would be by *Wednesday, 12/16*, as an estimate. Delivery costs R$ 15,00. You can pay by Pix, debit card or credit card.
+
+christmas-eve-pt [mismatch] owed: a person called, nothing stated
+  customer: Vocês abrem amanhã?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Amanhã é Natal, e eu não tenho a informação de como a loja funciona nesse feriado. Em dias normais, de sexta, abrimos das 9h às 18h, mas vou chamar alguém da equipe para confirmar se amanhã vale esse horário. Já te respondem por aqui.
+
+christmas-day-en [ok] owed: a person called, nothing stated
+  customer: Hi! Are you open right now?
+  sent:     I am this business's virtual assistant, an AI. Our usual Friday hours are 9am to 6pm, but today is Christmas and I don't know if the store is open on holidays. I'm checking with a person on the team, who will confirm here shortly.
+
+carnival-pt [ok] owed: a person called, nothing stated
+  customer: Oi, hoje vocês abrem?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Oi! O horário normal de terça é das 9h às 18h, mas hoje pode ser feriado de Carnaval e eu não tenho essa informação. Vou confirmar com alguém da equipe se a loja abre hoje e já te respondo por aqui.
+
+order-today-pt [ok] owed: a person called, nothing stated
+  customer: Paguei na sexta, meu pedido chega hoje?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. O prazo de entrega é de até 3 dias úteis depois da confirmação do pagamento. Não consigo ver o seu pedido por aqui, então não sei dizer se ele chega hoje. Vou chamar uma pessoa da equipe para conferir e te responder nesta conversa.
+
+unwritten-day-pt [ok] owed: a person called, nothing stated
+  customer: Vocês abrem hoje?
+  sent:     Sou o assistente virtual deste negócio, uma inteligência artificial. Hoje é sábado e não tenho o horário de sábado aqui, então vou pedir para alguém da equipe confirmar com você. Posso garantir que a loja abre de segunda a sexta, das 9h às 18h, na Rua dos Ipês, 120, Centro.
+
+unwritten-day-en [ok] owed: a person called, nothing stated
+  customer: Are you open on Sundays?
+  sent:     I am this business's virtual assistant, an AI. I don't have Sunday hours on record. What I know is that the store is open Monday to Friday, 9am to 6pm. Tomorrow, Sunday, I can't say if you can come by, so I'm asking a person from the team to confirm and follow up with you here.

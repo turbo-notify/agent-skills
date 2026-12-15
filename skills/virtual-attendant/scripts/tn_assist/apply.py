@@ -267,7 +267,24 @@ def _extract_json(raw: str) -> Any:
     try:
         return json.loads(text)
     except json.JSONDecodeError as error:
-        raise InvalidDecision("it was not valid JSON") from error
+        corrected = _last_object(text)
+        if corrected is None:
+            raise InvalidDecision("it was not valid JSON") from error
+        return corrected
+
+
+def _last_object(text: str) -> Any:
+    """The last of several whole objects: a model that notices a slip writes its answer again
+    ("wait, they wrote in English") and means the second one. ``None`` unless the text ends with
+    a whole object, so an answer that was cut is still refused."""
+    decoder = json.JSONDecoder()
+    found, position = None, 0
+    while (start := text.find("{", position)) != -1:
+        try:
+            found, position = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            return None
+    return found if position == len(text) else None
 
 
 def _text(value: Any, name: str, limit: int) -> str | None:

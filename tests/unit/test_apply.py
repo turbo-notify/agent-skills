@@ -957,3 +957,24 @@ def test_a_decision_that_is_refused_never_repeats_the_words_that_were_in_it() ->
     with pytest.raises(InvalidDecision) as caught:
         parse_decision("admin", f'{{"{marker}": 1}}')
     assert marker not in str(caught.value)
+
+
+def test_an_answer_the_model_corrected_itself_is_read_from_the_correction() -> None:
+    raw = (
+        '{"reply": "Hoje é terça.", "language": "pt"}\n\n'
+        'Wait, the customer wrote in English:\n\n{"reply": "It is Tuesday.", "language": "en"}\n'
+    )
+    decision = parse_decision("contact", raw)
+    assert decision.reply == "It is Tuesday." and decision.language == "en"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"reply": "a"}\n\nWait:\n\n{"reply": "b", "facts": [{"key": "x", "value": "y"}], "lang',
+        '{"reply": "a"} {not json}',
+    ],
+)
+def test_a_correction_that_was_cut_is_refused(raw: str) -> None:
+    with pytest.raises(InvalidDecision):
+        parse_decision("contact", raw)
