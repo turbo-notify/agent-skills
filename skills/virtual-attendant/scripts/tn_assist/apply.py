@@ -592,7 +592,7 @@ def customer_lang(ws: Workspace, key: ContactKey) -> Literal["pt", "en"]:
     return _lang(ws)
 
 
-def _display_name(ws: Workspace, key: ContactKey) -> str:
+def display_name(ws: Workspace, key: ContactKey) -> str:
     fact = Card.load(ws, key).get("name")
     return fact.value if fact else str(key)
 
@@ -714,7 +714,7 @@ def _tell_waiting(
     row["told_capped"] = capped
     row["last_told_at"] = utc_iso(now)
     write_json_atomic(_escalation_path(ws, key), row)
-    lang, name, last = _lang(ws), _display_name(ws, key), _last_inbound(ws, key)
+    lang, name, last = _lang(ws), display_name(ws, key), _last_inbound(ws, key)
 
     def notice(wrote: str, reply: str) -> str:
         return t(
@@ -907,7 +907,7 @@ def _open_escalation(
             "last_reminder_at": None,
         },
     )
-    name, last = _display_name(ws, key), _last_inbound(ws, key)
+    name, last = display_name(ws, key), _last_inbound(ws, key)
 
     def notice(summary: str) -> str:
         return t(
@@ -934,7 +934,7 @@ def hand_over_undelivered(
     lang = _lang(ws)
     known = f"cause_{cause}"
     shown = f"{t(known, lang)} ({cause})" if known in STRINGS else cause
-    name = _display_name(ws, key)
+    name = display_name(ws, key)
     told = _notices(t("not_delivered_notice", lang, name=name, number=str(key), cause=shown))
     if record.state is ContactState.DO_NOT_CONTACT:
         return told
@@ -994,12 +994,20 @@ def due_auto_resumes(ws: Workspace, now: datetime) -> list[Action]:
             t(
                 "auto_resumed",
                 lang,
-                name=_display_name(ws, key),
+                name=display_name(ws, key),
                 number=str(key),
                 minutes=str(minutes),
             )
         )
     return actions
+
+
+def skip_reminder(ws: Workspace, key: ContactKey, now: datetime) -> None:
+    """Another message already says that this conversation waits for a person."""
+    row = read_json(_escalation_path(ws, key), None)
+    if isinstance(row, dict) and not row.get("last_reminder_at"):
+        row["last_reminder_at"] = utc_iso(now)
+        write_json_atomic(_escalation_path(ws, key), row)
 
 
 def due_reminders(ws: Workspace, now: datetime) -> list[Action]:
@@ -1020,7 +1028,7 @@ def due_reminders(ws: Workspace, now: datetime) -> list[Action]:
                 t(
                     "escalation_reminder",
                     lang,
-                    name=_display_name(ws, key),
+                    name=display_name(ws, key),
                     number=str(key),
                     hours=str(policy.handoff_reminder_hours),
                 ),

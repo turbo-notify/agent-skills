@@ -256,6 +256,15 @@ STRINGS: dict[str, dict[str, str]] = {
         "pt": "A mensagem para {name} ({number}) não foi entregue: {cause}.",
         "en": "The message to {name} ({number}) was not delivered: {cause}.",
     },
+    "number_back": {
+        "pt": "O número voltou a funcionar. Enquanto ele esteve desconectado, {count} conversas ficaram sem resposta:\n{list}\nResponda a cada uma pelo celular. Se quiser que o assistente continue uma delas: /devolver <número>.",
+        "en": "The number is working again. While it was disconnected, {count} conversations got no answer:\n{list}\nAnswer each one from the phone. To let the assistant go on with one of them: /handback <number>.",
+    },
+    "number_back_one": {
+        "pt": "O número voltou a funcionar. Enquanto ele esteve desconectado, uma conversa ficou sem resposta:\n{list}\nResponda pelo celular. Se quiser que o assistente continue: /devolver <número>.",
+        "en": "The number is working again. While it was disconnected, one conversation got no answer:\n{list}\nAnswer it from the phone. To let the assistant go on with it: /handback <number>.",
+    },
+    "number_back_more": {"pt": "e mais {count}", "en": "and {count} more"},
     "reason_automatic_failed": {
         "pt": "a resposta automática falhou",
         "en": "the automatic answer failed",

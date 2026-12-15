@@ -22,6 +22,7 @@ class FakeApi:
         self.quotes: list[str | None] = []  # the earlier message each customer answer quoted
         self.errors: list[ApiError] = []
         self.reply_error: ApiError | None = None  # every reply fails with this, until cleared
+        self.notice_error: ApiError | None = None  # every notice fails with this, until cleared
         self.reject_quote: ApiError | None = None  # a send that carries a quote fails with this
         self.reject_button: ApiError | None = None  # a send that carries a button fails with this
         self.buttons: list[tuple[str, dict[str, str]]] = []  # (to, button) of each one sent
@@ -75,6 +76,8 @@ class FakeApi:
             self.replies.append((number_ref, to, text, key))
             self.quotes.append(quote)
             return
+        if self.notice_error is not None:
+            raise self.notice_error
         self._maybe_fail()
         if button:
             if self.reject_button is not None:

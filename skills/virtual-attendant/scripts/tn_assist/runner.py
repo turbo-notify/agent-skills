@@ -62,6 +62,7 @@ from tn_assist.memory import (
     revise_old_caps,
     set_text_at,
 )
+from tn_assist.outage import NUMBER_DOWN, is_summary, lost_answer, send_key, summary_text, told
 from tn_assist.pack import build_pack
 from tn_assist.paths import ContactKey, Workspace
 from tn_assist.profiles import Child, Role, UnsupportedHarness, build_child
@@ -350,7 +351,7 @@ def _attempt(api: Api, number_ref: str, op: dict[str, Any]) -> None:
         number_ref,
         op["to"],
         op["text"],
-        op["idempotency_key"],
+        send_key(op) if is_summary(op) else op["idempotency_key"],
         op.get("quote"),
         op.get("button"),
     )
@@ -366,6 +367,9 @@ def _tell_undelivered(ws: Workspace, op: dict[str, Any], error: ApiError, now: d
     if not op.get("contact"):
         return False
     cause = error.code or str(error.status)
+    if cause == NUMBER_DOWN:
+        lost_answer(ws, op, now)
+        return False  # the summary waits for the number: there is nothing to send now
     actions = hand_over_undelivered(ws, op["contact"], op["idempotency_key"], cause, now)
     outbox_add(ws, expand(ws, actions, seed=f"undelivered-{op['idempotency_key']}"), now=now)
     return True
@@ -393,8 +397,14 @@ def _execute(
     report: CycleReport,
     sleep: Sleep = time.sleep,
     beat: Callable[[], None] = lambda: None,
+    *,
+    summaries: bool = True,
 ) -> int:
-    """Try every delivery that is due. Returns how many were refused for good (a notice follows)."""
+    """Try every delivery that is due. Returns how many were refused for good (a notice follows).
+
+    ``summaries`` is off for the pass before the events are read: a person may have answered on
+    the phone while the number was down, and the summary of the outage must not name those.
+    """
     ws = cfg.workspace
     refused = 0
     for op in outbox_pending(ws):
@@ -406,6 +416,15 @@ def _execute(
         hold = op.get("not_before")
         if hold and parse_iso(hold) > now:
             continue
+        if is_summary(op):
+            if not summaries:
+                continue
+            text = summary_text(ws)
+            if text is None:  # a person already took every conversation it would name
+                outbox_done(ws, op)
+                told(ws)
+                continue
+            op = {**op, "text": text}
         morning = held_until(op, now)
         if (
             morning is not None
@@ -431,7 +450,8 @@ def _execute(
                     delay = error.retry_after if error.retry_after else HELD_DELAY_S
                     delay = delay if kind == "daily" else min(max(delay, 30), 300)
                     queued = parse_iso(op["queued_at"]) if op.get("queued_at") else now
-                    if (now - queued).total_seconds() > OUTBOX_MAX_AGE_S:
+                    expired = (now - queued).total_seconds() > OUTBOX_MAX_AGE_S
+                    if expired and not is_summary(op):  # the summary waits for the number
                         outbox_done(ws, op)
                         _log(ws, "delivery_expired", status=error.status, code=error.code)
                         if _tell_undelivered(ws, op, error, now):
@@ -473,6 +493,8 @@ def _execute(
                 break
             after_delivery(ws, op, now)  # first: counted once per key, so a crash here is safe
             outbox_done(ws, op)
+            if is_summary(op):
+                told(ws)
             report.sent += 1
             break
     return refused
@@ -715,7 +737,7 @@ def run_cycle(
         return report
     try:
         revise_old_caps(ws)
-        _execute(cfg, api, now, report, sleep, lock.heartbeat)
+        _execute(cfg, api, now, report, sleep, lock.heartbeat, summaries=False)
         cursor_state = read_json(ws.path("cursor.json"), {})
         cursor = cursor_state.get("last_event_id") if isinstance(cursor_state, dict) else None
         primed_at = cursor_state.get("primed_at") if isinstance(cursor_state, dict) else None
