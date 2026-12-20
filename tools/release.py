@@ -38,7 +38,7 @@ DIRECTORY_SKILLS = (
     "send-whatsapp-messages",
     "summarize-whatsapp",
 )
-DIRECTORY_ICON_SOURCE = "assets/icon-avatar.png"
+DIRECTORY_ICON_SOURCE = "assets/icon-avatar-512.png"
 DIRECTORY_DESCRIPTION = (
     "Use WhatsApp from Claude on your own number: summarize what you missed, send messages and "
     "run errands with your approval. Works with the Turbo Notify connector."
