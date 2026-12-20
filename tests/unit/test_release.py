@@ -473,6 +473,7 @@ def test_the_directory_skills_never_name_the_helper_or_a_key_on_the_computer() -
 def test_the_directory_manifest_declares_the_connector_and_the_listing_fields() -> None:
     manifest = json.loads((DIRECTORY / ".claude-plugin" / "plugin.json").read_text("utf-8"))
     assert manifest["name"] == release.NAME
+    assert manifest["displayName"] == "WhatsApp by Turbo Notify"
     assert manifest["version"] == release.version()
     assert manifest["icon"] == "./.claude-plugin/icon.png"
     assert manifest["privacyPolicyUrl"].startswith("https://")

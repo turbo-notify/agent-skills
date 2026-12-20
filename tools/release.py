@@ -38,6 +38,7 @@ DIRECTORY_SKILLS = (
     "send-whatsapp-messages",
     "summarize-whatsapp",
 )
+DIRECTORY_DISPLAY_NAME = "WhatsApp by Turbo Notify"
 DIRECTORY_ICON_SOURCE = "assets/icon-avatar-512.png"
 DIRECTORY_DESCRIPTION = (
     "Use WhatsApp from Claude on your own number: summarize what you missed, send messages and "
@@ -105,6 +106,7 @@ def directory_files() -> dict[str, bytes]:
     root_plugin = _read(".claude-plugin/plugin.json")
     manifest = {
         "name": NAME,
+        "displayName": DIRECTORY_DISPLAY_NAME,
         "version": version(),
         "description": DIRECTORY_DESCRIPTION,
         "author": root_plugin["author"],

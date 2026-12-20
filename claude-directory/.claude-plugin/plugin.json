@@ -1,5 +1,6 @@
 {
   "name": "turbo-notify",
+  "displayName": "WhatsApp by Turbo Notify",
   "version": "1.9.0",
   "description": "Use WhatsApp from Claude on your own number: summarize what you missed, send messages and run errands with your approval. Works with the Turbo Notify connector.",
   "author": {
