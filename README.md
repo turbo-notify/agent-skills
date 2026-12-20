@@ -151,6 +151,10 @@ poetry run python -m evals.assistant run --repeat 3     # the errands of the per
 Releases bump `VERSION`, `latest.json`, the five manifests, the helper and pyproject versions and `CHANGELOG.md` together (`tools/release.py sync`),
 then move the `v1` tag, which stays available for anyone who wants to pin to 1.x (`...agent-skills#v1`, or `--ref v1` in Codex).
 
+## Support and security
+
+Questions and problems with the skills or the account: [support@turbonotify.com](mailto:support@turbonotify.com), or the [support page](https://docs.turbonotify.com/en/help/support/). To report a security vulnerability, write to [security@turbonotify.com](mailto:security@turbonotify.com) (the same address is in [security.txt](https://turbonotify.com/.well-known/security.txt)). Please do not open a public issue for a vulnerability.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
