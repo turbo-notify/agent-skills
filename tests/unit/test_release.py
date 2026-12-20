@@ -23,6 +23,11 @@ def copy_repo(tmp_path: Path) -> Path:
     shutil.copytree(ROOT / ".codex-plugin", tmp_path / ".codex-plugin")
     shutil.copytree(ROOT / "assets", tmp_path / "assets")
     shutil.copy(ROOT / "pyproject.toml", tmp_path / "pyproject.toml")
+    shutil.copy(ROOT / "LICENSE", tmp_path / "LICENSE")
+    shutil.copytree(ROOT / release.DIRECTORY, tmp_path / release.DIRECTORY)
+    for skill in release.DIRECTORY_SKILLS:
+        (tmp_path / "skills" / skill).mkdir(parents=True)
+        shutil.copy(ROOT / "skills" / skill / "SKILL.md", tmp_path / "skills" / skill / "SKILL.md")
     init = tmp_path / release.HELPER_INIT
     init.parent.mkdir(parents=True)
     shutil.copy(ROOT / release.HELPER_INIT, init)
@@ -406,3 +411,85 @@ def test_the_first_screen_of_the_readme_and_the_cline_guide_says_whatsapp() -> N
     for name in ("README.md", "llms-install.md"):
         first_line = (ROOT / name).read_text().splitlines()[0]
         assert "WhatsApp" in first_line, f"{name} title does not say WhatsApp"
+
+
+# The text-only plugin for the Claude directory (claude-directory/).
+DIRECTORY = ROOT / release.DIRECTORY
+ALLOWED_SUFFIXES = {".md", ".json", ".png"}
+HELPER_WORDS = ("tn_assist", "python3", "scripts/", "TURBO_NOTIFY_API_KEY", "#!/")
+
+
+def test_the_directory_plugin_is_generated_from_the_skills() -> None:
+    assert release._directory_problems() == []
+
+
+def test_a_hand_edited_directory_skill_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = copy_repo(tmp_path)
+    monkeypatch.setattr(release, "ROOT", repo)
+    skill = repo / release.DIRECTORY / "skills" / release.DIRECTORY_SKILLS[0] / "SKILL.md"
+    skill.write_text(skill.read_text(encoding="utf-8") + "\nedited by hand\n", encoding="utf-8")
+    assert any("differs from its source" in line for line in release.problems())
+
+
+def test_a_stray_file_in_the_directory_plugin_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = copy_repo(tmp_path)
+    monkeypatch.setattr(release, "ROOT", repo)
+    (repo / release.DIRECTORY / "run.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+    assert any("run.sh is not part of the directory plugin" in line for line in release.problems())
+
+
+def test_a_missing_directory_file_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = copy_repo(tmp_path)
+    monkeypatch.setattr(release, "ROOT", repo)
+    (repo / release.DIRECTORY / ".mcp.json").unlink()
+    assert any(".mcp.json is missing" in line for line in release.problems())
+
+
+def test_the_directory_plugin_holds_only_what_the_directory_accepts_from_an_unverified_author() -> (
+    None
+):
+    files = [p for p in DIRECTORY.rglob("*") if p.is_file()]
+    assert files
+    for file in files:
+        if file.name in {"LICENSE", ".mcp.json"}:
+            continue
+        assert file.suffix in ALLOWED_SUFFIXES, file
+        assert not file.read_bytes().startswith(b"#!"), file
+
+
+def test_the_directory_skills_never_name_the_helper_or_a_key_on_the_computer() -> None:
+    for skill in release.DIRECTORY_SKILLS:
+        text = (DIRECTORY / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        for word in HELPER_WORDS:
+            assert word not in text, (skill, word)
+
+
+def test_the_directory_manifest_declares_the_connector_and_the_listing_fields() -> None:
+    manifest = json.loads((DIRECTORY / ".claude-plugin" / "plugin.json").read_text("utf-8"))
+    assert manifest["name"] == release.NAME
+    assert manifest["version"] == release.version()
+    assert manifest["icon"] == "./.claude-plugin/icon.png"
+    assert manifest["privacyPolicyUrl"].startswith("https://")
+    assert "hooks" not in manifest and "mcpServers" not in manifest
+    mcp = json.loads((DIRECTORY / ".mcp.json").read_text("utf-8"))
+    assert mcp["mcpServers"]["turbo-notify"]["url"] == release.MCP_URL
+    assert set(mcp["mcpServers"]["turbo-notify"]) <= release.MCP_ALLOWED_KEYS[".mcp.json"]
+
+
+def test_the_directory_icon_is_a_large_square_png() -> None:
+    side = release._png_side(DIRECTORY / ".claude-plugin" / "icon.png")
+    assert side is not None
+    assert side[0] == side[1] >= 512
+
+
+def test_the_directory_readme_tells_what_it_sends_and_who_to_write_to() -> None:
+    text = (DIRECTORY / "README.md").read_text(encoding="utf-8")
+    for needle in ("security@turbonotify.com", "privacy", "no script", "mcp.turbonotify.com"):
+        assert needle in text, needle
+    assert "\u2014" not in text and "\u2013" not in text

@@ -8,6 +8,7 @@ Nobody is forgotten when the number goes down, and the attendant knows what day 
 - The attendant knows the date and time of the business: it can say what day it is, the day a written deadline falls on and whether the business is open. It says open or closed only from hours written in the knowledge, and a holiday that is not there goes to a person.
 - New `tn_assist time-zone <zone|off>`, such as `America/Sao_Paulo`. Without it the zone of the computer is used, and nothing is told when the computer runs on UTC, as most servers do: set it there.
 - An answer the model wrote twice because it noticed it had used the wrong language is now sent in the corrected wording. Before, both were refused and the customer got the hand-off line.
+- New folder `claude-directory/`: the plugin for the Claude directory, with the four skills that are one Markdown file each (`get-started-with-whatsapp`, `summarize-whatsapp`, `send-whatsapp-messages`, `run-whatsapp-errands`) and the Turbo Notify connector, and nothing that runs on your computer. The directory accepts scripts only from verified organizations, so the attendant and the personal assistant stay in the full plugin. `tools/release.py sync` writes the folder from the skills and `check` fails when it drifts. Nothing changes for the plugin you already installed.
 
 ## 1.8.5
 

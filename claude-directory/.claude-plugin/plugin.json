@@ -1,0 +1,23 @@
+{
+  "name": "turbo-notify",
+  "version": "1.9.0",
+  "description": "Use WhatsApp from Claude on your own number: summarize what you missed, send messages and run errands with your approval. Works with the Turbo Notify connector.",
+  "author": {
+    "name": "Turbo Notify"
+  },
+  "license": "MIT",
+  "keywords": [
+    "whatsapp",
+    "turbo-notify",
+    "mcp",
+    "messaging"
+  ],
+  "homepage": "https://docs.turbonotify.com/en/agents/skills/",
+  "repository": "https://github.com/turbo-notify/agent-skills",
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://docs.turbonotify.com/en/agents/skills/",
+  "privacyPolicyUrl": "https://turbonotify.com/en/legal/privacy-policy",
+  "termsOfServiceUrl": "https://turbonotify.com/en/legal/terms-of-service",
+  "supportUrl": "https://docs.turbonotify.com/en/help/support/",
+  "skills": "./skills"
+}
